@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29T22:41:49.213Z",
+  "updated": "2026-11-30T13:59:19.462Z",
   "ok": {
     "dia-enteras": 16,
     "dia-descremadas": 18,
@@ -23,9 +23,10 @@
     "papeldoble-coto": 35,
     "papeldoble-carrefour": 50,
     "papeldoble-carrefour-2": 50,
-    "dia-stock": 88,
     "carrefour-stock": 315,
-    "promos": 110
+    "promos": 147
   },
-  "errors": {}
+  "errors": {
+    "dia-stock": "Dia Morón: HTTP 500"
+  }
 }
