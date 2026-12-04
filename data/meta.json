@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-04T04:33:48.755Z",
+  "updated": "2026-12-04T19:11:53.565Z",
   "ok": {
     "dia-enteras": 16,
     "dia-descremadas": 18,
@@ -17,12 +17,13 @@
     "papelsimple-carrefour": 50,
     "papelsimple-carrefour-2": 50,
     "papeldoble-dia": 17,
-    "papeldoble-coto": 35,
     "papeldoble-carrefour": 50,
     "papeldoble-carrefour-2": 50,
     "dia-stock": 79,
     "carrefour-stock": 265,
-    "promos": 115
+    "promos": 117
   },
-  "errors": {}
+  "errors": {
+    "papeldoble-coto": "Coto: no se encontraron productos"
+  }
 }
