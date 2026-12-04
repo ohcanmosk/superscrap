@@ -589,7 +589,7 @@ function normVtex(p, storeId) {
     name, brand: (p.brand || "").toUpperCase(),
     url: p.link, img: it.images?.[0]?.imageUrl || "",
     ...sizeFor(name),
-    shelf: o.shelf, list: o.list,
+    shelf: o.shelf, list: o.list, ...(o.ofertaWeb ? { ofertaWeb: true } : {}),
     promos: o.promos, hasPromo: o.promos.length > 0 || o.list > o.shelf,
     tipo: /sachet|fresca/i.test(name) ? "sachet" : "larga",
     cat: (p.categories?.[0] || ""),
@@ -851,7 +851,7 @@ function priceFor(p, d) {
   const o = menor(uno2);
   const varios = promos.map(x => ({ v: x.unit, notes: [promoTxt(x, p)], promo: true, qty: x.qty })).flatMap(c => [c, conPago(c)]).map(conCupon);
   const bst = menor(uno2.concat(varios));
-  const oferta = p.list > p.shelf ? ["oferta, antes " + fmt(p.list)] : [];
+  const oferta = p.list > p.shelf ? [p.ofertaWeb ? `*oferta web: en el local puede salir ${fmt(p.list)}` : "oferta, antes " + fmt(p.list)] : [];
   const pay1Note = [...oferta, ...o.notes].join(" · ");
   // one = "sin promo": el precio de góndola, sin medio de pago, cupón ni descuentos de 1 unidad (pedido del usuario).
   // pay1 = lo que se paga llevando 1 con esos descuentos (columna de "Todos los productos"). best = el mejor c/u.
@@ -1120,7 +1120,7 @@ function itemHTML(e, i, mode, isWin) {
     ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : "<div></div>"}
     <div><div class="name"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></div>
       <div class="note">${esc(note) || "precio regular"}${pu ? ` · ${pu}` : ""}</div>${p.detalle ? `<div class="note">📏 ${esc(p.detalle)}</div>` : ""}${stockHTML(p)}</div>
-    <div class="p">${showShelf ? `<s>${fmt(p.shelf)}</s><br>` : ""}<b>${fmt(price)}</b>${mode === "best" && x.bestQty > 1 ? `<div class="note">c/u x${x.bestQty}</div>` : ""}</div>
+    <div class="p">${showShelf ? `<s>${fmt(p.shelf)}</s><br>` : ""}<b>${fmt(price)}${p.ofertaWeb ? `<sup title="Oferta de la web: en el local puede salir ${fmt(p.list)}">*</sup>` : ""}</b>${mode === "best" && x.bestQty > 1 ? `<div class="note">c/u x${x.bestQty}</div>` : ""}</div>
   </div>`;
 }
 function emptyMsg() {
@@ -1150,7 +1150,8 @@ function renderVerdicts(top) {
     return `<div class="verdict ${win.p.store}">
       <h3>${title}</h3>
       <div class="store">${storeName(win.p.store)}</div>
-      <div class="price">${fmt(win.x[pk])}${pu ? ` <span class="sub">(${pu})</span>` : ""}</div>
+      <div class="price">${fmt(win.x[pk])}${win.p.ofertaWeb ? `<sup title="Oferta de la web: en el local puede salir ${fmt(win.p.list)}">*</sup>` : ""}${pu ? ` <span class="sub">(${pu})</span>` : ""}</div>
+      ${win.p.ofertaWeb ? `<div class="tag warn" style="margin:2px 0">* oferta de la web: en el local puede salir ${fmt(win.p.list)}</div>` : ""}
       <div class="pname"><a href="${esc(win.p.url)}" target="_blank" rel="noopener" title="Ver en la web de ${storeName(win.p.store)}">${esc(win.p.name)} ↗</a>${qty}</div>${stockHTML(win.p)}
       ${lose ? `<div class="vs">${diff < 0.5 ? "Empate con" : `${fmt(diff)}${k === key ? "/" + unitOf(win.p) : ""} (${(diff / lose.x[k] * 100).toFixed(1)}%) más barato que`} lo mejor de ${storeName(lose.p.store)}: <a href="${esc(lose.p.url)}" target="_blank" rel="noopener">${esc(lose.p.name)}</a> a ${fmt(lose.x[pk])}</div>` : ""}
     </div>`;

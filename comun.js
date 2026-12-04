@@ -90,6 +90,16 @@
         return { shelf: list, list, promos: [...promos, { qty: 2, unit: o.Price, text: `2do al ${m[1]}%` }] };
       }
     }
+    // Dia: una oferta (lista > precio) que no está en una colección "X% fijo" que coincida con el precio puede ser
+    // solo de la web (rollo de cocina 120: web $2065, en el local $3440 el 3/12/2026; el papel 80 m, en "40% fijo",
+    // sí se respetó). Se marca ofertaWeb: se muestra con * y el precio que puede salir en el local.
+    if (storeId === "dia" && list > o.Price) {
+      const fijo = Object.values(p.productClusters || {}).some(n => {
+        const m = /^\s*(\d+)\s*% fijo\s*$/i.exec(n || "");
+        return m && Math.abs(o.Price - list * (1 - m[1] / 100)) <= list * 0.01;
+      });
+      if (!fijo) return { shelf: o.Price, list, promos, ofertaWeb: true };
+    }
     return { shelf: o.Price, list, promos };
   }
   // Precio y promos de un producto de Coto (atributos Endeca). null si no tiene precio.

@@ -44,7 +44,7 @@ function cargarCatalogo(forzar) {
 }
 // Fila del catálogo → producto con el mismo formato que normVtex/normCoto.
 function prodDeCatalogo(s, r) {
-  const [id, sku, name, brand, shelf, list, promos, cat, url, imgId] = r;
+  const [id, sku, name, brand, shelf, list, promos, cat, url, imgId, ofertaWeb] = r;
   const ps = (promos || []).map(([qty, unit, text]) => ({ qty, unit, text }));
   const host = s === "dia" ? "https://diaonline.supermercadosdia.com.ar/" : "https://www.carrefour.com.ar/";
   // Imagen: Coto la guarda en una ruta que sale del id (sku00572922 → .../medium/00572900/00572922.jpg);
@@ -58,7 +58,7 @@ function prodDeCatalogo(s, r) {
     store: s, id: String(id), sku: sku ? String(sku) : null, name, brand: brand || "", img,
     url: s === "coto" ? "https://www.cotodigital.com.ar/sitios/cdigi/productos" + url : host + url + "/p",
     size: sz ? sz.size : null, unit: sz ? sz.unit : null, detalle: sz?.detalle || null,
-    shelf, list, promos: ps, hasPromo: ps.length > 0 || list > shelf,
+    shelf, list, promos: ps, hasPromo: ps.length > 0 || list > shelf, ...(ofertaWeb ? { ofertaWeb: true } : {}),
     tipo: /sachet|fresca/i.test(name) ? "sachet" : "larga", cat: cat || "", stock: {}, deCatalogo: true,
   };
 }
@@ -224,7 +224,8 @@ function guardarElegidos(l) {
 // "$X/m", "$X/kg"... de una línea (v = lo que se paga por n unidades) y la cuenta de metros del papel.
 function porUnidadHTML(p, v, n) {
   const pu = p.size ? perUnit(p, v / n / p.size) : "";
-  return (pu ? ` · ${pu}` : "") + (p.detalle ? ` <span title="${esc(p.detalle)}">(${esc(p.detalle)})</span>` : "");
+  return (pu ? ` · ${pu}` : "") + (p.detalle ? ` <span title="${esc(p.detalle)}">(${esc(p.detalle)})</span>` : "") +
+    (p.ofertaWeb ? ` · <span style="color:var(--warn)">*oferta web: en el local puede salir ${fmt(p.list)} c/u</span>` : "");
 }
 function itemTexto(it) {
   return [it.q, it.marca && `marca ${it.marca}`, it.tam].filter(Boolean).join(" · ");
