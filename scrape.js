@@ -58,6 +58,8 @@ function trimVtex(list) {
     const it = p.items?.[0] || {}; const o = it.sellers?.[0]?.commertialOffer || {};
     return {
       productId: p.productId, productName: p.productName, brand: p.brand, link: p.link, categories: p.categories,
+      // Solo las colecciones "... fijo" (Dia: "2do al 50% fijo"), que usa vtexOffer.
+      productClusters: Object.fromEntries(Object.entries(p.productClusters || {}).filter(([, n]) => /fijo/i.test(n))),
       items: [{ itemId: it.itemId, images: (it.images || []).slice(0, 1).map(i => ({ imageUrl: i.imageUrl })),
         sellers: [{ commertialOffer: { Price: o.Price, ListPrice: o.ListPrice, IsAvailable: o.IsAvailable,
           AvailableQuantity: o.AvailableQuantity,

@@ -5,8 +5,9 @@
 //
 // Uso: node catalogo.js [carpeta]   (por defecto ./catalogo). Si un súper falla, se deja su archivo anterior.
 //
-// Formato de <súper>.json: { v, store, updated, cols, items: [[id, sku, nombre, marca, precio, lista, promos, categoría, url]] }
-//   promos = [[unidades, precio c/u, texto]], url = linkText (Dia/Carrefour) o ruta del producto (Coto).
+// Formato de <súper>.json: { v, store, updated, cols, items: [[id, sku, nombre, marca, precio, lista, promos, categoría, url, imagen]] }
+//   promos = [[unidades, precio c/u, texto]], url = linkText (Dia/Carrefour) o ruta del producto (Coto),
+//   imagen = número de imagen de VTEX (Dia/Carrefour; en Coto la URL sale del id).
 //
 // Histórico (para el histórico de las listas de compras): historial/<súper>.json, los últimos HIST_DIAS (30) días, solo los cambios.
 //   { v, store, dias: [día, ...], p: { "<id>": [[día, precio, unidades, c/u, unidades, c/u...], [día] ...] } }
@@ -20,7 +21,7 @@ const { vtexOffer, cotoOffer, esComunidad } = require("./comun.js");
 
 const OUT = process.argv[2] || path.join(__dirname, "catalogo");
 const UA = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "application/json" };
-const COLS = ["id", "sku", "name", "brand", "shelf", "list", "promos", "cat", "url"];
+const COLS = ["id", "sku", "name", "brand", "shelf", "list", "promos", "cat", "url", "img"];
 const r2 = n => Math.round(n * 100) / 100;
 
 // Categorías de supermercado (sin electro, ropa, hogar, etc.).
@@ -73,8 +74,10 @@ async function catalogoVtex(store) {
       for (const p of j) {
         if (prods.has(p.productId)) continue;
         const o = vtexOffer(p, store); if (!o) continue; // sin precio o sin stock online
+        // Imagen: solo el número de VTEX (/arquivos/ids/<n>/...); la app arma la URL.
+        const img = +(/\/ids\/(\d+)/.exec(p.items?.[0]?.images?.[0]?.imageUrl || "")?.[1] || 0) || null;
         prods.set(p.productId, [p.productId, p.items?.[0]?.itemId || null, p.productName.trim(), (p.brand || "").trim().toUpperCase(),
-          r2(o.shelf), r2(o.list), promosCompactas(o.promos), p.categories?.[0] || "", p.linkText || ""]);
+          r2(o.shelf), r2(o.list), promosCompactas(o.promos), p.categories?.[0] || "", p.linkText || "", img]);
       }
       if (j.length < 50) break;
     }

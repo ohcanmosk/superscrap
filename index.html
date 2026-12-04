@@ -174,6 +174,9 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
 .lcand select{flex:1;min-width:0;padding:4px 6px;font-size:12px}
 .lprecio{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:70px;text-align:right}
 .lauto{margin:0 0 0 16px;font-size:11px}
+.lauto a{color:inherit}
+.row.precio input{width:100px}
+.mitabbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .linkbtn{background:none;border:0;padding:0 4px;color:var(--muted);text-decoration:underline;font:inherit;font-size:11px;font-weight:500;cursor:pointer}
 .lnone{flex:1;text-align:right}
 .lwin{border-radius:12px;padding:12px 14px;border:1px solid var(--line);margin:10px 0}
@@ -240,7 +243,7 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
 
   <div id="prodView">
   <section class="card hidden" id="searchCard">
-    <h2>Buscar cualquier producto</h2>
+    <h2 id="searchTitle">Buscar cualquier producto</h2>
     <form class="searchbar" id="searchForm">
       <input type="search" id="q" placeholder="ej: cafe cabrales" autocomplete="off" enterkeyhint="search">
       <button type="submit">Buscar</button>
@@ -252,6 +255,7 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
       <span id="exclChips" style="display:contents"></span>
     </form>
     <div class="sub" id="exclInfo" style="margin-top:6px"></div>
+    <div class="mitabbar" id="miTabBar"></div>
     <div class="sub" style="margin-top:8px">Se buscan en Coto, Dia y Carrefour y se quedan solo los productos que tienen <b>todas</b> las palabras en el nombre.
       Los que tengan alguna de las palabras quitadas no entran en el análisis (también podés escribir <b>-palabra</b> en la búsqueda, ej: <i>cafe cabrales -torrado</i>).
       Se ordena por precio por kilo o litro cuando el envase lo indica.</div>
@@ -263,6 +267,14 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
     <div class="daynote" id="daynote"></div>
     <label class="zonatoggle"><input type="checkbox" id="zonaOnly"> Solo con stock en mi zona</label>
     <div class="sub hidemob" id="zonaNote"></div>
+    <div class="row precio">
+      <span>Precio</span>
+      <select id="pModo" title="Qué precio se mira: el del envase (como figura en la web) o por kg / litro / metro"><option value="envase">del envase</option><option value="unidad">por kg / L / m</option></select>
+      <span>desde</span><input type="number" id="pMin" min="0" step="any" placeholder="$ mínimo" inputmode="decimal">
+      <span>hasta</span><input type="number" id="pMax" min="0" step="any" placeholder="$ máximo" inputmode="decimal">
+      <button type="button" class="ghost" id="pClr" title="Sacar el filtro de precio">✕</button>
+      <span class="sub" id="precioNote"></span>
+    </div>
   </section>
 
   <section class="card">
@@ -399,6 +411,7 @@ const enCategoria = (p, c) => matchesCat(p, c) || (!!c.sinTipo && matchesCat(p, 
 const SEARCH = "busqueda"; // pestaña de búsqueda libre
 const PROMOS = "descuentos"; // pestaña de descuentos con medios de pago
 const LISTAS = "listas";     // pestaña de listas de compras (listas.js)
+const MI = "mi:";            // pestañas propias del usuario ("mi:<id>"): una búsqueda guardada
 const TOP_N = 4;           // cuántos productos se muestran por súper en los rankings
 // Servidor local (iniciar.bat). Si la página se abre con doble clic (file://) se lo busca acá.
 const LOCAL_SERVER = "http://localhost:8787";
@@ -430,11 +443,30 @@ delete S.cotoWeekend; delete S.club;
 S.pf = Object.assign(structuredClone(DEFAULT_SETTINGS.pf), S.pf);
 // Caché por categoría (la de leches mantiene las claves viejas "products"/"fetchedAt").
 const cacheKey = (c, k) => c === "leche" ? k : k + ":" + c;
+// Pestañas propias: [{ id, nombre, q, excl: [] }]. Funcionan como 🔎 Buscar pero quedan guardadas.
+// La primera vez se crea la de milanesas de soja, que antes era una pestaña fija.
+let misTabs = store.get("misTabs", null);
+if (!misTabs) { misTabs = [{ id: "milasoja", nombre: "Milanesas de soja Granja del Sol", q: "milanesa soja granja sol", excl: [] }]; store.set("misTabs", misTabs); }
+const guardarMisTabs = () => store.set("misTabs", misTabs);
+const miTab = (c = cat) => typeof c === "string" && c.startsWith(MI) ? misTabs.find(t => MI + t.id === c) || null : null;
+// ¿La pestaña es una búsqueda (🔎 Buscar o una propia)?
+const esBusq = (c = cat) => c === SEARCH || !!miTab(c);
 let cat = store.get("cat", "leche");
-if (cat !== SEARCH && cat !== PROMOS && cat !== LISTAS && !CATEGORIAS[cat]) cat = "leche";
+if (cat === "milasoja") cat = MI + "milasoja";
+if (cat !== SEARCH && cat !== PROMOS && cat !== LISTAS && !CATEGORIAS[cat] && !miTab(cat)) cat = "leche";
 // query = palabras a buscar; qExcl = palabras quitadas (los productos que las tengan no entran en el análisis).
-let query = store.get("query", "");
-let qExcl = store.get("queryExcl", []);
+// En 🔎 Buscar se guardan en "query"/"queryExcl"; en una pestaña propia, en la pestaña.
+let query = "", qExcl = [];
+function cargarQuery() {
+  const t = miTab();
+  query = t ? t.q : store.get("query", ""); qExcl = t ? [...(t.excl || [])] : store.get("queryExcl", []);
+}
+function guardarQuery() {
+  const t = miTab();
+  if (t) { t.q = query; t.excl = [...qExcl]; guardarMisTabs(); }
+  else { store.set("query", query); store.set("queryExcl", qExcl); }
+}
+cargarQuery();
 // Separa "cafe cabrales -torrado" en { pos: "cafe cabrales", neg: ["torrado"] }.
 function splitQuery(q) {
   const w = q.trim().split(/\s+/).filter(Boolean);
@@ -444,7 +476,7 @@ const addExcl = words => {
   words.map(w => w.replace(/^-+/, "").trim()).filter(Boolean).forEach(w => {
     if (!qExcl.some(x => norm(x) === norm(w))) qExcl.push(w);
   });
-  store.set("queryExcl", qExcl);
+  guardarQuery();
 };
 let products = store.get(cacheKey(cat, "products"), []);
 let fetchedAt = store.get(cacheKey(cat, "fetchedAt"), null);
@@ -478,7 +510,7 @@ function searchConf(q, excl = []) {
     exclude: neg.length ? new RegExp(neg.map(escRx).join("|")) : null,
   };
 }
-const conf = () => cat === SEARCH ? searchConf(query, qExcl) : CATEGORIAS[cat] || CATEGORIAS.leche;
+const conf = () => esBusq() ? searchConf(query, qExcl) : CATEGORIAS[cat] || CATEGORIAS.leche;
 const unitOf = p => p.unit || "L";
 
 // ---------- Fetch con estrategia de CORS ----------
@@ -559,12 +591,14 @@ function cotoRecords(j) {
 }
 // Leches: si no dice el tamaño se asume 1 L (como siempre). Resto: null = tamaño desconocido.
 // Tamaño según la categoría (kg/L, metros de papel, o 1 L por defecto en leches). null = desconocido.
+// En las búsquedas, el papel higiénico se mide en metros (como en sus pestañas y en Listas).
+const confTam = name => !esBusq() ? CATEGORIAS[cat] : /papel hig/.test(norm(name)) ? { medida: "metros", unit: "m" } : null;
 function sizeFor(name) {
-  const s = tamano(name, cat === SEARCH ? null : CATEGORIAS[cat]);
+  const s = tamano(name, confTam(name)) || (esBusq() ? tamano(name, null) : null);
   return s ? { size: s.size, unit: s.unit, detalle: s.detalle || null } : { size: null, unit: null };
 }
 function sizeCoto(name, o) {
-  const s = tamanoCoto(name, cat === SEARCH ? null : CATEGORIAS[cat], o);
+  const s = tamanoCoto(name, confTam(name), o) || (esBusq() ? tamano(name, null) : null);
   return s ? { size: s.size, unit: s.unit, detalle: s.detalle || null } : { size: null, unit: null };
 }
 function normCoto(r) {
@@ -653,7 +687,7 @@ async function refresh() {
     await loadPromos(); btn.disabled = false; setStatus(""); render(); return;
   }
   const c = conf(), myCat = cat, my = ++reqId;
-  if (myCat === SEARCH && !c.include.length) { $("btnRefresh").disabled = false; setStatus(""); render(); return; }
+  if (esBusq(myCat) && !c.include.length) { $("btnRefresh").disabled = false; setStatus(""); render(); return; }
   const btn = $("btnRefresh"); btn.disabled = true; setStatus("Consultando Coto, Dia y Carrefour…");
   const errs = []; const got = { coto: [], dia: [], carrefour: [] };
   const snap = c.snap || {};
@@ -661,7 +695,7 @@ async function refresh() {
   const dedupe = list => { const seen = new Set(); return list.filter(p => p && !seen.has(p.id) && seen.add(p.id)); };
   // Búsqueda libre sin servidor local (web / celular): los 3 súper salen del catálogo que baja el robot
   // (no se consulta a los súper desde el navegador).
-  const conCatalogo = myCat === SEARCH && (await localServerBase()) == null;
+  const conCatalogo = esBusq(myCat) && (await localServerBase()) == null;
   const catUsado = [];
   if (conCatalogo) await Promise.all(STORES.map(async s => {
     try { got[s] = await buscarEnCatalogo(s, c); catUsado.push(s); } catch (e) { errs.push(storeName(s) + ": " + e.message); }
@@ -683,7 +717,7 @@ async function refresh() {
   ]);
   if (my !== reqId) return; // el usuario cambió de pestaña o buscó otra cosa mientras tanto
   // En la búsqueda libre no se mezclan resultados de búsquedas anteriores.
-  const old = myCat === SEARCH ? [] : products;
+  const old = esBusq(myCat) ? [] : products;
   const fresh = STORES.some(s => got[s].length);
   products = STORES.flatMap(s => got[s].length ? got[s] : old.filter(p => p.store === s));
   btn.disabled = false;
@@ -709,7 +743,7 @@ async function refresh() {
   }));
   if (my !== reqId) return;
   stockNote = notes.join(" · ");
-  if (fresh || myCat === SEARCH) {
+  if (fresh || esBusq(myCat)) {
     fetchedAt = new Date().toISOString();
     store.set(cacheKey(myCat, "products"), products); store.set(cacheKey(myCat, "fetchedAt"), fetchedAt);
   }
@@ -770,6 +804,12 @@ async function loadPromos() {
   } catch {}
 }
 
+// Texto de una promo por cantidad con el % equivalente, como lo anuncian los carteles de góndola:
+// "2do al 70%" → "2do al 70% (−35% c/u llevando 2)".
+function promoTxt(x, p) {
+  const pct = x.qty > 1 && p.shelf ? Math.round((1 - x.unit / p.shelf) * 100) : 0;
+  return pct > 0 ? `${x.text} (−${pct}% c/u llevando ${x.qty})` : x.text;
+}
 // Precio del día. one = llevando 1 unidad; best = el mejor precio c/u (con promo del producto si conviene).
 // El descuento con medio de pago NO se suma a una promo del producto (2da al 50%, 2x1, "35% Dto"...),
 // salvo que la promo del medio de pago diga "acumulable" (ej. Carrefour + Mercado Pago): se elige lo que más convenga.
@@ -790,7 +830,7 @@ function priceFor(p, d) {
   if (p.store === "coto") promos.filter(x => x.qty <= 1).forEach(x => uno.push({ v: x.unit, notes: [x.text], promo: true, qty: 1 }));
   const uno2 = uno.flatMap(c => [c, conPago(c)]).map(conCupon);
   const o = menor(uno2);
-  const varios = promos.map(x => ({ v: x.unit, notes: [x.text], promo: true, qty: x.qty })).flatMap(c => [c, conPago(c)]).map(conCupon);
+  const varios = promos.map(x => ({ v: x.unit, notes: [promoTxt(x, p)], promo: true, qty: x.qty })).flatMap(c => [c, conPago(c)]).map(conCupon);
   const bst = menor(uno2.concat(varios));
   const oferta = p.list > p.shelf ? ["oferta, antes " + fmt(p.list)] : [];
   const oneNote = [...oferta, ...o.notes].join(" · ");
@@ -851,14 +891,39 @@ function renderZona(list) {
     (S.zona.only && sinStock ? ` · ${sinStock} producto${sinStock === 1 ? "" : "s"} oculto${sinStock === 1 ? "" : "s"} por no tener stock` : "") +
     (stockNote ? " · " + stockNote : "");
 }
+// ---------- Filtro de precio (por pestaña) ----------
+// { modo: "envase" (precio de la web) | "unidad" (precio de la web por kg/L/metro), min, max }.
+// Los de tamaño desconocido no se filtran en modo "unidad" (no se sabe su precio por kg).
+const filtroPrecio = () => store.get("precio:" + cat, { modo: "envase", min: null, max: null });
+const precioActivo = f => f.min != null || f.max != null;
+function pasaPrecio(p, f) {
+  if (!precioActivo(f)) return true;
+  const v = f.modo === "unidad" ? (p.size ? p.shelf / p.size : null) : p.shelf;
+  return v == null || ((f.min == null || v >= f.min) && (f.max == null || v <= f.max));
+}
+function renderPrecio() {
+  const f = filtroPrecio();
+  $("pModo").value = f.modo; $("pMin").value = f.min ?? ""; $("pMax").value = f.max ?? "";
+  $("pClr").classList.toggle("hidden", !precioActivo(f));
+  const n = filtered.precioHidden || 0;
+  $("precioNote").textContent = precioActivo(f) ? `${n} producto${n === 1 ? "" : "s"} fuera por precio` : "";
+}
+const leerPrecio = () => {
+  const num = id => { const v = parseFloat($(id).value); return isNaN(v) || v <= 0 ? null : v; };
+  store.set("precio:" + cat, { modo: $("pModo").value, min: num("pMin"), max: num("pMax") }); render();
+};
+["pModo", "pMin", "pMax"].forEach(id => $(id).addEventListener("change", leerPrecio));
+$("pClr").onclick = () => { store.set("precio:" + cat, { modo: filtroPrecio().modo, min: null, max: null }); render(); };
 function filtered() {
-  const c = conf();
+  const c = conf(), fp = filtroPrecio();
   filtered.lastHidden = products.filter(p => enCategoria(p, c) && hasZonaStock(p) === false).length;
+  filtered.precioHidden = 0;
   const ex = S.excluded.map(s => s.trim().toUpperCase()).filter(Boolean);
   return products.filter(p => {
     if (ex.some(b => p.brand.includes(b) || p.name.toUpperCase().includes(b))) return false;
     if (!enCategoria(p, c)) return false;
     if (S.zona.only && hasZonaStock(p) === false) return false;
+    if (!pasaPrecio(p, fp)) { filtered.precioHidden++; return false; }
     if (cat !== "leche") return true;
     if (!S.tipos.special && SPECIAL_RX.test(p.name)) return false;
     if (p.tipo === "larga" && !S.tipos.larga) return false;
@@ -890,7 +955,8 @@ function render() {
   renderAll(list);
   renderSinTipo();
   renderZona(list);
-  if (cat === SEARCH) renderExcl(list.length);
+  renderPrecio();
+  if (esBusq()) renderExcl(list.length);
 }
 // Papeles que no aclaran simple/doble: el usuario los clasifica (solo en las pestañas de papel).
 function renderSinTipo() {
@@ -926,13 +992,20 @@ function renderExcl(shown) {
     ? `${hidden} producto${hidden === 1 ? "" : "s"} quitado${hidden === 1 ? "" : "s"} del análisis por: ${qExcl.join(", ")} · quedan ${shown}.` : "";
 }
 function renderTabs() {
-  const tabs = [...Object.entries(CATEGORIAS).map(([k, c]) => [k, c.emoji + " " + (c.tab || c.label)]), [SEARCH, "🔎 Buscar"], [LISTAS, "🧾 Listas"], [PROMOS, "💳 Descuentos"]];
+  const tabs = [...Object.entries(CATEGORIAS).map(([k, c]) => [k, c.emoji + " " + (c.tab || c.label)]), ...misTabs.map(t => [MI + t.id, "⭐ " + t.nombre]),
+    [SEARCH, "🔎 Buscar"], [LISTAS, "🧾 Listas"], [PROMOS, "💳 Descuentos"]];
   $("tabs").innerHTML = tabs.map(([k, l]) => `<button class="tab ${k === cat ? "on" : ""}" data-cat="${k}">${esc(l)}</button>`).join("");
   const title = cat === PROMOS ? "Descuentos" : cat === LISTAS ? "Listas" :
-    cat === SEARCH ? (query ? `“${query}”` + (qExcl.length ? " sin " + qExcl.join(", ") : "") : "Buscar") : conf().label;
+    miTab() ? miTab().nombre : cat === SEARCH ? (query ? `“${query}”` + (qExcl.length ? " sin " + qExcl.join(", ") : "") : "Buscar") : conf().label;
   $("title").textContent = "🛒 SuperScrap · " + title;
   document.title = "SuperScrap · " + title;
-  $("searchCard").classList.toggle("hidden", cat !== SEARCH);
+  $("searchCard").classList.toggle("hidden", !esBusq());
+  const t = miTab();
+  $("searchTitle").textContent = t ? "⭐ " + t.nombre : "Buscar cualquier producto";
+  $("miTabBar").innerHTML = t
+    ? `<button type="button" class="ghost" data-mt="ren">✎ Renombrar pestaña</button><button type="button" class="ghost" data-mt="del">✕ Borrar pestaña</button>
+       <span class="sub" style="align-self:center">Lo que busques acá queda guardado en esta pestaña.</span>`
+    : query ? `<button type="button" class="ghost" data-mt="new" title="Crear una pestaña con esta búsqueda, para tenerla siempre a mano">⭐ Guardar como pestaña</button>` : "";
   $("prodView").classList.toggle("hidden", cat === PROMOS || cat === LISTAS);
   $("promoView").classList.toggle("hidden", cat !== PROMOS);
   $("listView").classList.toggle("hidden", cat !== LISTAS);
@@ -973,8 +1046,8 @@ function itemHTML(e, i, mode, isWin) {
   </div>`;
 }
 function emptyMsg() {
-  if (cat === SEARCH && !query) return "Escribí qué querés buscar.";
-  if (cat === SEARCH) return "Sin resultados con esas palabras.";
+  if (esBusq() && !query) return "Escribí qué querés buscar.";
+  if (esBusq()) return "Sin resultados con esas palabras.";
   return "Sin datos. Tocá “Actualizar precios”.";
 }
 function renderRank(el, t, mode) {
@@ -1207,8 +1280,9 @@ function setCat(c) {
   fetchedAt = store.get(cacheKey(cat, "fetchedAt"), null);
   brandSel = new Set(store.get(cacheKey(cat, "brands"), []));
   snapNote = "";
+  if (esBusq()) cargarQuery();
   render();
-  if (cat === SEARCH) { $("q").value = query; if (!query) $("q").focus(); }
+  if (esBusq()) { $("q").value = query; if (!query) $("q").focus(); }
   refresh();
 }
 $("tabs").onclick = ev => { const c = ev.target.closest("[data-cat]")?.dataset.cat; if (c) setCat(c); };
@@ -1219,7 +1293,7 @@ $("searchForm").onsubmit = ev => {
   addExcl(sq.neg);
   $("q").value = sq.pos;
   if (sq.pos === query && products.length) { render(); return refresh(); }
-  query = sq.pos; store.set("query", query);
+  query = sq.pos; guardarQuery();
   products = []; fetchedAt = null;
   brandSel.clear(); saveBrands();
   render(); refresh();
@@ -1233,13 +1307,32 @@ $("exclForm").onsubmit = ev => {
 };
 $("exclChips").onclick = ev => {
   const i = ev.target.dataset?.unx; if (i == null) return;
-  qExcl.splice(+i, 1); store.set("queryExcl", qExcl);
+  qExcl.splice(+i, 1); guardarQuery();
   render();
 };
 
 // ---------- Inicio ----------
 // Búsquedas guardadas por versiones anteriores podían tener "-palabras" en el texto.
-{ const sq = splitQuery(query); if (sq.neg.length) { query = sq.pos; store.set("query", query); addExcl(sq.neg); } }
+{ const sq = splitQuery(query); if (sq.neg.length) { query = sq.pos; guardarQuery(); addExcl(sq.neg); } }
+// Pestañas propias: guardar la búsqueda actual como pestaña, renombrar o borrar.
+$("miTabBar").onclick = ev => {
+  const a = ev.target.closest("[data-mt]")?.dataset.mt, t = miTab(); if (!a) return;
+  if (a === "new") {
+    const n = prompt("Nombre de la pestaña:", query); if (!n || !n.trim()) return;
+    const nt = { id: nuevoId(), nombre: n.trim(), q: query, excl: [...qExcl] };
+    misTabs.push(nt); guardarMisTabs();
+    // Arranca con lo que ya está cargado en 🔎 Buscar (no hace falta volver a buscar).
+    store.set(cacheKey(MI + nt.id, "products"), products); store.set(cacheKey(MI + nt.id, "fetchedAt"), fetchedAt);
+    setCat(MI + nt.id);
+  } else if (a === "ren" && t) {
+    const n = prompt("Nuevo nombre:", t.nombre); if (n && n.trim()) { t.nombre = n.trim(); guardarMisTabs(); render(); }
+  } else if (a === "del" && t && confirm(`¿Borrar la pestaña “${t.nombre}”?`)) {
+    misTabs = misTabs.filter(x => x !== t); guardarMisTabs();
+    ["products", "fetchedAt", "brands"].forEach(k => { try { localStorage.removeItem("superscrap:" + cacheKey(MI + t.id, k)); } catch {} });
+    try { localStorage.removeItem("superscrap:precio:" + MI + t.id); } catch {}
+    setCat(SEARCH);
+  }
+};
 $("q").value = query;
 bindSettings();
 initListas();

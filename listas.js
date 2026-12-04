@@ -44,14 +44,20 @@ function cargarCatalogo(forzar) {
 }
 // Fila del catálogo → producto con el mismo formato que normVtex/normCoto.
 function prodDeCatalogo(s, r) {
-  const [id, sku, name, brand, shelf, list, promos, cat, url] = r;
+  const [id, sku, name, brand, shelf, list, promos, cat, url, imgId] = r;
   const ps = (promos || []).map(([qty, unit, text]) => ({ qty, unit, text }));
   const host = s === "dia" ? "https://diaonline.supermercadosdia.com.ar/" : "https://www.carrefour.com.ar/";
-  const sz = tamano(name, null);
+  // Imagen: Coto la guarda en una ruta que sale del id (sku00572922 → .../medium/00572900/00572922.jpg);
+  // Dia y Carrefour (VTEX), con el número de imagen que guarda catalogo.js, en 200×200.
+  const cid = s === "coto" ? String(id).replace(/^sku/, "") : "";
+  const img = s === "coto" ? (/^\d{4,}$/.test(cid) ? `https://static.cotodigital3.com.ar/sitios/fotos/medium/${cid.replace(/\d\d$/, "00")}/${cid}.jpg` : "")
+    : imgId ? `https://${s === "dia" ? "ardiaprod" : "carrefourar"}.vteximg.com.br/arquivos/ids/${imgId}-200-200/img.jpg` : "";
+  // Papel higiénico: el tamaño son los metros (como en las pestañas de papel), para comparar por metro y no por paquete.
+  const sz = (/papel hig/.test(norm(name)) && tamano(name, { medida: "metros" })) || tamano(name, null);
   return {
-    store: s, id: String(id), sku: sku ? String(sku) : null, name, brand: brand || "", img: "",
+    store: s, id: String(id), sku: sku ? String(sku) : null, name, brand: brand || "", img,
     url: s === "coto" ? "https://www.cotodigital.com.ar/sitios/cdigi/productos" + url : host + url + "/p",
-    size: sz ? sz.size : null, unit: sz ? sz.unit : null, detalle: null,
+    size: sz ? sz.size : null, unit: sz ? sz.unit : null, detalle: sz?.detalle || null,
     shelf, list, promos: ps, hasPromo: ps.length > 0 || list > shelf,
     tipo: /sachet|fresca/i.test(name) ? "sachet" : "larga", cat: cat || "", stock: {}, deCatalogo: true,
   };
@@ -112,21 +118,37 @@ function costoLinea(p, n) {
   for (const x of promos) {
     if (x.qty <= 1 || n < x.qty) continue;
     const g = Math.floor(n / x.qty) * x.qty, v = g * x.unit + (n - g) * uno;
-    if (v < best.v - 0.005) best = { v, nota: x.text + (n > g ? ` (${g} de ${n} con promo)` : ""), promo: true };
+    if (v < best.v - 0.005) best = { v, nota: promoTxt(x, p) + (n > g ? ` (${g} de ${n} con promo)` : ""), promo: true };
   }
   return { ...best, uno };
 }
-// Candidatos de un ítem en un súper, del más conveniente al menos: con tamaño pedido, por precio;
-// sin tamaño, por precio por kg/L (los de tamaño desconocido al final).
+// Costo de la línea el día d con el mejor medio de pago que se pueda usar en ese producto y el cupón Club Dia
+// (misma regla que totalSuper, sin compra mínima ni tope, que dependen del total). Sirve para ordenar los candidatos
+// igual que las pestañas (priceFor): si no, un producto más caro de góndola pero con −20% quedaba atrás.
+function costoDia(p, c, n, d) {
+  let v = c.v;
+  for (const P of pagosDe(p.store, d)) {
+    if (!pagoAplica(P, p)) continue;
+    const k = 1 - P.pct / 100;
+    v = Math.min(v, n * p.shelf * k, P.acumulable ? c.v * k : c.v);
+  }
+  const cup = cuponesDe(p.store, d).find(x => !excluido(p, x));
+  return cup ? v * (1 - pctDe(cup) / 100) : v;
+}
+// Candidatos de un ítem en un súper, del más conveniente al menos (con el descuento del día elegido): con tamaño
+// pedido, por precio; sin tamaño, por precio por kg/L/metro (los de tamaño desconocido, o de otra unidad, al final).
 const memoCands = new Map();
 function candidatos(it, s) {
   const desc = it.descartes?.[s] || [];
-  const key = [catalogoVer, s, it.q, it.marca, it.tam, it.cant, !!S.medios.comunidad, desc.join(",")].join("|");
+  const key = [catalogoVer, s, it.q, it.marca, it.tam, it.cant, selDay, S.donde, JSON.stringify(S.medios), promosData?.updated, desc.join(",")].join("|");
   if (memoCands.has(key)) return memoCands.get(key);
   const rows = catalogo?.[s]?.rows || [];
   const f = filtroItem(it), n = it.cant || 1, conTam = !!parseTam(it.tam);
-  const cs = rows.filter(x => f(x) && !desc.includes(String(x.r[0]))).map(x => { const p = prodDeCatalogo(s, x.r); const c = costoLinea(p, n); return { p, c, u: c.v / n }; });
-  const k = x => conTam || !x.p.size ? null : x.u / x.p.size;
+  const cs = rows.filter(x => f(x) && !desc.includes(String(x.r[0]))).map(x => { const p = prodDeCatalogo(s, x.r); const c = costoLinea(p, n); return { p, c, u: costoDia(p, c, n, selDay) / n }; });
+  // Solo se compara por kg/L/metro dentro de la unidad más común (no $/g contra $/ml, ej. leche en polvo vs. líquida).
+  const cuenta = {}; cs.forEach(x => { if (x.p.unit) cuenta[x.p.unit] = (cuenta[x.p.unit] || 0) + 1; });
+  const uni = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0];
+  const k = x => conTam || !x.p.size || x.p.unit !== uni ? null : x.u / x.p.size;
   cs.sort((a, b) => { const ka = k(a), kb = k(b); if (ka != null && kb != null) return ka - kb; if (ka != null) return -1; if (kb != null) return 1; return a.u - b.u; });
   const out = cs.slice(0, 30);
   memoCands.set(key, out);
@@ -199,6 +221,11 @@ function guardarElegidos(l) {
 }
 
 // ---------- Render ----------
+// "$X/m", "$X/kg"... de una línea (v = lo que se paga por n unidades) y la cuenta de metros del papel.
+function porUnidadHTML(p, v, n) {
+  const pu = p.size ? perUnit(p, v / n / p.size) : "";
+  return (pu ? ` · ${pu}` : "") + (p.detalle ? ` <span title="${esc(p.detalle)}">(${esc(p.detalle)})</span>` : "");
+}
 function itemTexto(it) {
   return [it.q, it.marca && `marca ${it.marca}`, it.tam].filter(Boolean).join(" · ");
 }
@@ -249,8 +276,9 @@ function renderListas() {
         if (!e) return `<div class="lcand"><span class="dot ${s}"></span>${cs.length || ninguno ? select : ""}<span class="sub lnone">${ninguno ? "no se compra acá" : nDesc ? "descartaste los que había" : "no se encontró"}</span></div>` +
           (recuperar ? `<div class="lauto sub">${recuperar}</div>` : "");
         return `<div class="lcand"><span class="dot ${s}"></span>${select}<b class="lprecio">${fmt(e.c.v)}</b></div>` +
-          `<div class="lauto sub">${e.fijo ? "" : esc(e.p.name) + (e.fijoPerdido ? " (el que habías elegido ya no está)" : "") +
-            ` <button class="linkbtn" data-desc="${esc(it.id)}|${s}|${esc(e.p.id)}" title="No es lo que busco: elegir el siguiente">✕ descartar</button>`}${recuperar}</div>`;
+          `<div class="lauto sub"><a href="${esc(e.p.url)}" target="_blank" rel="noopener" title="Ver la publicación en la web de ${storeName(s)}">${e.fijo ? "ver en la web" : esc(e.p.name)} ↗</a>${porUnidadHTML(e.p, e.c.v, it.cant || 1)}` +
+            (e.fijo ? "" : (e.fijoPerdido ? " (el que habías elegido ya no está)" : "") +
+            ` <button class="linkbtn" data-desc="${esc(it.id)}|${s}|${esc(e.p.id)}" title="No es lo que busco: elegir el siguiente">✕ descartar</button>`) + `${recuperar}</div>`;
       }).join("")}
       </div></details>`;
     }).join("");
@@ -272,7 +300,7 @@ function renderListas() {
           ${r.faltan.length ? `<span class="tag warn">faltan ${r.faltan.length}</span>` : ""}</summary>
         <div class="tablewrap"><table class="ltab"><tr><th>Producto</th><th class="n">Cant.</th><th class="n">Subtotal</th></tr>
         ${r.lineas.map(x => x.falta ? `<tr><td colspan="3" class="sub">✕ ${esc(itemTexto(x.it))}: ${x.it.fijos?.[r.s] === NINGUNO ? "elegiste no comprarlo" : (x.it.descartes?.[r.s] || []).length ? "descartaste los que había" : "no se encontró"} en ${storeName(r.s)}</td></tr>`
-          : `<tr><td><a href="${esc(x.p.url)}" target="_blank" rel="noopener">${esc(x.p.name)}</a><div class="sub">${fmt(x.p.shelf)} c/u${x.nota ? " · " + esc(x.nota) : ""}</div></td>
+          : `<tr><td><a href="${esc(x.p.url)}" target="_blank" rel="noopener">${esc(x.p.name)}</a><div class="sub">${fmt(x.p.shelf)} c/u${porUnidadHTML(x.p, x.v, x.n)}${x.nota ? " · " + esc(x.nota) : ""}</div></td>
               <td class="n">${x.n}</td><td class="n">${fmt(x.v)}</td></tr>`).join("")}
         ${r.ahorroPago ? `<tr><td colspan="3" class="sub">Ahorro con ${esc(medioLabel(r.pago))}: ${fmt(r.ahorroPago)}${r.topeAlcanzado ? " (llega al tope)" : ""}</td></tr>` : ""}
         ${r.ahorroCupon ? `<tr><td colspan="3" class="sub">Ahorro con cupón ${esc(medioLabel(r.cup))}: ${fmt(r.ahorroCupon)}</td></tr>` : ""}

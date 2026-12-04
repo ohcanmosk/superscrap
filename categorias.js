@@ -80,16 +80,6 @@
       exclude: /desmenuz|rallad|ensalada|pate|mayonesa|croqueta|pionono|gato|perro/,
       snap: { dia: ["atun-dia"], coto: "atun-coto", carrefour: ["atun-carrefour"] },
     },
-    milasoja: {
-      label: "Milanesas de soja Granja del Sol", tab: "Milanesas soja", emoji: "🌱", unit: "kg",
-      dia: [diaSearch("milanesa soja")],
-      coto: cotoSearch("milanesa soja"),
-      carrefour: [carSearch("milanesa soja granja del sol")],
-      include: [/milanesa/, /soja/],
-      brand: /granja del/,
-      exclude: null,
-      snap: { dia: ["milasoja-dia"], coto: "milasoja-coto", carrefour: ["milasoja-carrefour"] },
-    },
     // Papel higiénico: se compara el precio por metro (metros por rollo × rollos).
     // Entran los que dicen en el nombre si son hoja simple o doble hoja ("S/H", "D/H" en Coto), y las líneas que
     // se sabe que son doble hoja aunque el nombre no lo diga (Felpita Infinity: lo dice el paquete).

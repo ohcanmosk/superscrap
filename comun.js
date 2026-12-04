@@ -79,7 +79,18 @@
     const teasers = (o.Teasers || []).map(t => t["<Name>k__BackingField"] || t.Name || "")
       .map(t => storeId === "carrefour" ? cleanCarrefourTeaser(t) : t).filter(Boolean);
     const promos = teasers.map(t => parseDiaTeaser(t, o.Price)).filter(x => x && x.unit > 0 && x.unit < o.Price);
-    return { shelf: o.Price, list: Math.max(o.ListPrice || 0, o.Price), promos };
+    const list = Math.max(o.ListPrice || 0, o.Price);
+    // Dia: los de la colección "2do al X% fijo" publican como precio el promedio llevando 2 (leche DIA: lista $2390,
+    // web $1790 = (2390 + 1195) / 2), sin teaser. En el local se cobra a precio de lista llevando 1 (ticket del
+    // 3/12/2026), así que se toma como promo de 2 unidades. Solo si el precio coincide con ese promedio (±1%).
+    if (storeId === "dia" && list > o.Price) {
+      for (const n of Object.values(p.productClusters || {})) {
+        const m = /^\s*2d[oa] al (\d+)\s*% fijo\s*$/i.exec(n || ""); if (!m) continue;
+        if (Math.abs(o.Price - list * (1 - m[1] / 200)) > list * 0.01) continue;
+        return { shelf: list, list, promos: [...promos, { qty: 2, unit: o.Price, text: `2do al ${m[1]}%` }] };
+      }
+    }
+    return { shelf: o.Price, list, promos };
   }
   // Precio y promos de un producto de Coto (atributos Endeca). null si no tiene precio.
   function cotoOffer(a) {
