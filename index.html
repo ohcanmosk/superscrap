@@ -303,13 +303,13 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
 
   <section class="card">
     <h2>Sin promo · comprando 1 unidad</h2>
-    <div class="sub" style="margin:-6px 0 10px">Precio que pagás llevando una sola. Incluye el mejor descuento del día con tus medios de pago (pestaña 💳 Descuentos).</div>
+    <div class="sub" style="margin:-6px 0 10px">Precio de góndola (el que publica el súper, con sus ofertas), sin descuentos con medios de pago ni promos.</div>
     <div class="cols" id="rankOne"></div>
   </section>
 
   <section class="card">
     <h2>Con promo · mejor precio por unidad</h2>
-    <div class="sub" style="margin:-6px 0 10px">Precio por unidad aprovechando la promo (2da al 50%, llevando 2, 3x2…). Si la promo no conviene, se usa el precio de 1 unidad.</div>
+    <div class="sub" style="margin:-6px 0 10px">Lo mejor que podés pagar cada unidad ese día: promos por cantidad (2da al 50%, llevando 2, 3x2…), descuentos de 1 unidad y el mejor descuento con tus medios de pago (pestaña 💳 Descuentos).</div>
     <div class="cols" id="rankPromo"></div>
   </section>
 
@@ -852,15 +852,17 @@ function priceFor(p, d) {
   const varios = promos.map(x => ({ v: x.unit, notes: [promoTxt(x, p)], promo: true, qty: x.qty })).flatMap(c => [c, conPago(c)]).map(conCupon);
   const bst = menor(uno2.concat(varios));
   const oferta = p.list > p.shelf ? ["oferta, antes " + fmt(p.list)] : [];
-  const oneNote = [...oferta, ...o.notes].join(" · ");
-  const best = bst.v, one = o.v;
+  const pay1Note = [...oferta, ...o.notes].join(" · ");
+  // one = "sin promo": el precio de góndola, sin medio de pago, cupón ni descuentos de 1 unidad (pedido del usuario).
+  // pay1 = lo que se paga llevando 1 con esos descuentos (columna de "Todos los productos"). best = el mejor c/u.
+  const best = bst.v, one = p.shelf, pay1 = o.v;
   // Precio por kg/L (null si no se sabe el tamaño del envase).
-  return { one, oneNote, best, bestNote: bst === o ? oneNote : bst.notes.join(" · "), bestQty: bst.qty,
-    oneU: p.size ? one / p.size : null, bestU: p.size ? best / p.size : null };
+  return { one, oneNote: oferta.join(""), pay1, pay1Note, best, bestNote: bst === o ? pay1Note : bst.notes.join(" · "), bestQty: bst.qty,
+    oneU: p.size ? one / p.size : null, pay1U: p.size ? pay1 / p.size : null, bestU: p.size ? best / p.size : null };
 }
 // Orden: primero los de tamaño conocido por precio por kg/L; los de tamaño desconocido al final, por precio.
 function cmp(a, b, mode) {
-  const ka = mode === "one" ? "oneU" : "bestU", pk = mode === "one" ? "one" : "best";
+  const ka = mode + "U", pk = mode; // mode: "one" (góndola), "pay1" (llevando 1 con descuentos) o "best"
   const ua = a.x[ka], ub = b.x[ka];
   if (ua != null && ub != null) return ua - ub;
   if (ua != null) return -1;
@@ -1110,7 +1112,7 @@ function renderDays() {
 }
 function itemHTML(e, i, mode, isWin) {
   const { p, x } = e; const price = mode === "one" ? x.one : x.best;
-  const note = mode === "one" ? x.oneNote : (x.bestQty > 1 ? x.bestNote : x.oneNote);
+  const note = mode === "one" ? x.oneNote : x.bestNote;
   const showShelf = price < p.shelf - 0.5;
   const pu = p.size ? perUnit(p, mode === "one" ? x.oneU : x.bestU) : "tamaño desconocido";
   return `<div class="item ${isWin ? "win" : ""}">
@@ -1153,7 +1155,7 @@ function renderVerdicts(top) {
       ${lose ? `<div class="vs">${diff < 0.5 ? "Empate con" : `${fmt(diff)}${k === key ? "/" + unitOf(win.p) : ""} (${(diff / lose.x[k] * 100).toFixed(1)}%) más barato que`} lo mejor de ${storeName(lose.p.store)}: <a href="${esc(lose.p.url)}" target="_blank" rel="noopener">${esc(lose.p.name)}</a> a ${fmt(lose.x[pk])}</div>` : ""}
     </div>`;
   };
-  $("verdicts").innerHTML = card("Comprando 1 unidad", "one") + card("Aprovechando promos", "best");
+  $("verdicts").innerHTML = card("Sin promo · precio de góndola", "one") + card("Con promos y tu medio de pago", "best");
 }
 // ---------- Filtro por marca (solo para la tabla "Todos los productos") ----------
 // Dia y Coto escriben distinto la misma marca ("LA MORENITA" / "MORENITA", "CAFÉ MARTINEZ" / "CAFE MARTINEZ"):
@@ -1205,13 +1207,13 @@ function renderAll(all) {
   // Primero el súper; las marcas (y sus cantidades) son las de los súper elegidos.
   const list = renderBrands(renderStoresFilter(all));
   $("allCount").textContent = list.length === all.length ? all.length : `${list.length} de ${all.length}`;
-  const rows = list.slice().sort((a, b) => cmp(a, b, "one")).map(({ p, x }) => `<tr>
+  const rows = list.slice().sort((a, b) => cmp(a, b, "pay1")).map(({ p, x }) => `<tr>
     <td><span class="tag ${p.store}">${storeName(p.store)}</span></td>
     <td><a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(p.name)}</a></td>
-    <td class="n">${fmt(p.shelf)}</td><td class="n">${fmt(x.one)}${x.one < p.shelf - 0.5 ? `<div class="sub">−${Math.round((1 - x.one / p.shelf) * 100)}% vs. web</div>` : ""}</td>
-    <td class="n">${x.oneU != null ? `${fmt(x.oneU)}/${unitOf(p)}` : "—"}${p.detalle ? `<div class="sub">${esc(p.detalle)}</div>` : ""}</td>
-    <td class="n">${x.best < x.one - 0.5 ? fmt(x.best) : "—"}</td>
-    <td>${esc(x.best < x.one - 0.5 ? x.bestNote : x.oneNote)}</td><td>${stockHTML(p)}</td></tr>`).join("");
+    <td class="n">${fmt(p.shelf)}</td><td class="n">${fmt(x.pay1)}${x.pay1 < p.shelf - 0.5 ? `<div class="sub">−${Math.round((1 - x.pay1 / p.shelf) * 100)}% vs. web</div>` : ""}</td>
+    <td class="n">${x.pay1U != null ? `${fmt(x.pay1U)}/${unitOf(p)}` : "—"}${p.detalle ? `<div class="sub">${esc(p.detalle)}</div>` : ""}</td>
+    <td class="n">${x.best < x.pay1 - 0.5 ? fmt(x.best) : "—"}</td>
+    <td>${esc(x.best < x.pay1 - 0.5 ? x.bestNote : x.pay1Note)}</td><td>${stockHTML(p)}</td></tr>`).join("");
   const dia = selDay === todayIdx ? "hoy" : "el " + DAYS_FULL[selDay];
   $("allInfo").innerHTML = `<b>Precio web</b>: el que publica la página del súper (con impuestos). ` +
     `<b>Pagás llevando 1</b>: lo que pagás ${dia} por una sola unidad, con su descuento de 1 unidad (si tiene) o el mejor descuento de tus medios de pago de ese día (sin contar tope ni compra mínima; están en Detalle). ` +
