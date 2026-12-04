@@ -2,7 +2,7 @@
 // La página y data/*.json se piden primero a la red; si no hay red, se usa la copia en caché.
 // Se pide con cache "no-cache": el navegador revalida con GitHub Pages (que deja guardar 10 min),
 // así una versión nueva se ve al recargar una vez.
-const CACHE = "superscrap-v44";
+const CACHE = "superscrap-v45";
 // Fotos de productos (servidores de imágenes de los súper): se guardan 7 días en cada dispositivo, para que
 // cada usuario pida cada foto como mucho una vez por semana (no depende de la caché de 1 h / 6 h de los súper).
 const IMG_CACHE = "superscrap-img", IMG_DIAS = 7, IMG_MAX = 1500;

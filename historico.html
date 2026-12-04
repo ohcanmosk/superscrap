@@ -46,7 +46,12 @@ select{background:var(--card);border:1px solid var(--line);border-radius:7px;pad
 .legend i.dash{border-top-style:dashed}
 .chart{position:relative;width:100%;min-width:0}
 .chart svg{display:block;width:100%;overflow:visible}
-.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;z-index:2;display:none}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:2;display:none;max-width:min(360px,100%)}
+/* Con el dedo: el detalle va debajo del gráfico (no lo tapa ni se sale de la pantalla) y se cierra con ✕ o tocando afuera */
+.tip.fijo{position:static;max-width:none;margin-top:6px;pointer-events:auto;box-shadow:none;font-size:13px}
+.tip .tipx{display:none;float:right;background:var(--chip);color:var(--ink);border:0;border-radius:999px;width:28px;height:28px;padding:0;font-weight:700;margin:-2px -2px 4px 8px;cursor:pointer}
+.tip.fijo .tipx{display:block}
+.tip .r{margin-top:3px}
 .tip b{display:block;margin-bottom:3px}
 .tip .r{display:flex;align-items:center;gap:6px;justify-content:space-between}
 .tip .r i{width:10px;height:3px;border-radius:2px;display:inline-block}
@@ -162,6 +167,7 @@ const { CATEGORIAS } = window.SuperScrapCats;
 const STORES = ["coto", "dia", "carrefour"];
 const NAME = { coto: "Coto", dia: "Dia", carrefour: "Carrefour" };
 const DIAS = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
+const DIAS_LARGO = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
 const ORDEN_SEMANA = [1,2,3,4,5,6,0];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -587,7 +593,7 @@ $("fTexto").addEventListener("input", () => { clearTimeout(tTexto); tTexto = set
 function lineChart(el, xs, series, fmtY) {
   const draw = () => {
     const W = Math.max(el.clientWidth, 280), Hh = W < 500 ? 220 : 260;
-    const m = { t: 10, r: W < 500 ? 70 : 96, b: 26, l: 62 };
+    const m = { t: 10, r: W < 500 ? 70 : 96, b: 38, l: 62 };
     const iw = W - m.l - m.r, ih = Hh - m.t - m.b;
     const ys = series.flatMap(s => s.pts.filter(Boolean).map(p => p.y));
     if (!xs.length || !ys.length) { el.innerHTML = `<div class="empty">Sin datos en este período.</div>`; return; }
@@ -603,7 +609,8 @@ function lineChart(el, xs, series, fmtY) {
     // Fechas cada "every" días; la última siempre, salvo que quede pegada a la anterior.
     xs.forEach((d, i) => { const last = i === xs.length - 1;
       if ((i % every === 0 && !(i > xs.length - 1 - every && !last && xs.length > every)) || last)
-      g += `<text x="${X(i)}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${ddmm(d)}</text>`; });
+      g += `<text x="${X(i)}" y="${Hh - 19}" text-anchor="middle" font-size="11" fill="var(--muted)">${ddmm(d)}</text>` +
+           `<text x="${X(i)}" y="${Hh - 5}" text-anchor="middle" font-size="10" fill="var(--muted)">${DIAS[diaSemana(d)].toLowerCase()}</text>`; });
     // Líneas (cortadas donde falta un día) + puntos
     const labels = [];
     series.forEach(s => {
@@ -621,20 +628,30 @@ function lineChart(el, xs, series, fmtY) {
       <line class="cross" y1="${m.t}" y2="${m.t + ih}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>
       <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
     const svg = el.querySelector("svg"), cross = el.querySelector(".cross"), tip = el.querySelector(".tip");
+    let ultimoToque = 0;
     const move = ev => {
-      const r = svg.getBoundingClientRect(), px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+      const dedo = !!ev.touches;
+      // Después de un toque el navegador simula un movimiento de mouse: se ignora (si no, el detalle vuelve a flotar).
+      if (dedo) ultimoToque = Date.now(); else if (Date.now() - ultimoToque < 1000) return;
+      const r = svg.getBoundingClientRect(), px = (dedo ? ev.touches[0].clientX : ev.clientX) - r.left;
       const i = xs.length === 1 ? 0 : Math.max(0, Math.min(xs.length - 1, Math.round((px * W / r.width - m.l) / iw * (xs.length - 1))));
       const rows = series.map(s => ({ s, p: s.pts[i] })).filter(x => x.p).sort((a, b) => a.p.y - b.p.y);
       if (!rows.length) { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); return; }
       cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility", "visible");
-      tip.innerHTML = `<b>${DIAS[diaSemana(xs[i])]} ${ddmm(xs[i])}</b>` + rows.map(({ s, p }) =>
+      tip.innerHTML = `<button type="button" class="tipx" aria-label="Cerrar">✕</button><b>${DIAS_LARGO[diaSemana(xs[i])]} ${ddmm(xs[i])}</b>` + rows.map(({ s, p }) =>
         `<div class="r"><span><i style="background:${s.color};${s.dash ? "opacity:.55" : ""}"></i> ${esc(s.name)}${p.det ? `<br><span class="sub">${esc(p.det)}</span>` : ""}</span><span>${esc(fmtY(p.y))}</span></div>`).join("");
+      tip.classList.toggle("fijo", dedo);
       tip.style.display = "block";
+      if (dedo) { tip.style.left = tip.style.top = ""; return; }
       const left = X(i) / W * r.width, tw = tip.offsetWidth;
-      tip.style.left = Math.min(Math.max(0, left + 12 + tw > r.width ? left - tw - 12 : left + 12), r.width - tw) + "px";
+      tip.style.left = Math.max(0, Math.min(left + 12 + tw > r.width ? left - tw - 12 : left + 12, r.width - tw)) + "px";
       tip.style.top = "8px";
     };
     const leave = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); };
+    tip.addEventListener("click", ev => { if (ev.target.closest(".tipx")) leave(); });
+    // Tocar fuera del gráfico cierra el detalle.
+    el._leave = leave;
+    if (!el._fuera) { el._fuera = true; document.addEventListener("touchstart", ev => { if (!el.contains(ev.target)) el._leave?.(); }, { passive: true }); }
     svg.addEventListener("mousemove", move); svg.addEventListener("touchstart", move, { passive: true });
     svg.addEventListener("touchmove", move, { passive: true }); svg.addEventListener("mouseleave", leave);
   };
