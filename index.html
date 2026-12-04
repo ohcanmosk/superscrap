@@ -176,6 +176,11 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
 .lauto{margin:0 0 0 16px;font-size:11px}
 .lauto a{color:inherit}
 .row.precio input{width:100px}
+.precioout{margin-top:6px;font-size:13px}
+.precioout summary{font-size:13px;font-weight:600;color:var(--muted)}
+.precioout .strow{padding:4px 0}
+.critrow{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:13px}
+.critrow label{display:flex;gap:6px;align-items:flex-start}
 .mitabbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .linkbtn{background:none;border:0;padding:0 4px;color:var(--muted);text-decoration:underline;font:inherit;font-size:11px;font-weight:500;cursor:pointer}
 .lnone{flex:1;text-align:right}
@@ -255,6 +260,7 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
       <span id="exclChips" style="display:contents"></span>
     </form>
     <div class="sub" id="exclInfo" style="margin-top:6px"></div>
+    <div class="critrow" id="critRow"></div>
     <div class="mitabbar" id="miTabBar"></div>
     <div class="sub" style="margin-top:8px">Se buscan en Coto, Dia y Carrefour y se quedan solo los productos que tienen <b>todas</b> las palabras en el nombre.
       Los que tengan alguna de las palabras quitadas no entran en el análisis (también podés escribir <b>-palabra</b> en la búsqueda, ej: <i>cafe cabrales -torrado</i>).
@@ -268,13 +274,12 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
     <label class="zonatoggle"><input type="checkbox" id="zonaOnly"> Solo con stock en mi zona</label>
     <div class="sub hidemob" id="zonaNote"></div>
     <div class="row precio">
-      <span>Precio</span>
-      <select id="pModo" title="Qué precio se mira: el del envase (como figura en la web) o por kg / litro / metro"><option value="envase">del envase</option><option value="unidad">por kg / L / m</option></select>
+      <span id="pLabel" title="Precio de la web por litro, kilo o metro (el que se usa para comparar)">Precio por kilo</span>
       <span>desde</span><input type="number" id="pMin" min="0" step="any" placeholder="$ mínimo" inputmode="decimal">
       <span>hasta</span><input type="number" id="pMax" min="0" step="any" placeholder="$ máximo" inputmode="decimal">
       <button type="button" class="ghost" id="pClr" title="Sacar el filtro de precio">✕</button>
-      <span class="sub" id="precioNote"></span>
     </div>
+    <details class="precioout hidden" id="precioOut"><summary id="precioSum"></summary><div id="precioList"></div></details>
   </section>
 
   <section class="card">
@@ -892,38 +897,87 @@ function renderZona(list) {
     (stockNote ? " · " + stockNote : "");
 }
 // ---------- Filtro de precio (por pestaña) ----------
-// { modo: "envase" (precio de la web) | "unidad" (precio de la web por kg/L/metro), min, max }.
-// Los de tamaño desconocido no se filtran en modo "unidad" (no se sabe su precio por kg).
-const filtroPrecio = () => store.get("precio:" + cat, { modo: "envase", min: null, max: null });
+// { min, max } sobre el precio de comparación: el de la web por litro, kilo o metro (shelf / size).
+// Los de tamaño desconocido no se filtran (no se sabe su precio por kg/L/m).
+const filtroPrecio = () => { const f = store.get("precio:" + cat, {}); return { min: f.min ?? null, max: f.max ?? null }; };
 const precioActivo = f => f.min != null || f.max != null;
+const UNIDAD_TXT = { L: "litro", kg: "kilo", m: "metro" };
 function pasaPrecio(p, f) {
-  if (!precioActivo(f)) return true;
-  const v = f.modo === "unidad" ? (p.size ? p.shelf / p.size : null) : p.shelf;
-  return v == null || ((f.min == null || v >= f.min) && (f.max == null || v <= f.max));
+  if (!precioActivo(f) || !p.size) return true;
+  const v = p.shelf / p.size;
+  return (f.min == null || v >= f.min) && (f.max == null || v <= f.max);
+}
+// Unidad de la pestaña (en las búsquedas, la más común de lo que se encontró).
+function unidadPestana() {
+  if (!esBusq()) return conf().unit || "kg";
+  const n = {}; products.forEach(p => { if (p.unit) n[p.unit] = (n[p.unit] || 0) + 1; });
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || "kg";
 }
 function renderPrecio() {
-  const f = filtroPrecio();
-  $("pModo").value = f.modo; $("pMin").value = f.min ?? ""; $("pMax").value = f.max ?? "";
+  const f = filtroPrecio(), u = unidadPestana();
+  $("pLabel").textContent = "Precio por " + (UNIDAD_TXT[u] || u);
+  $("pMin").value = f.min ?? ""; $("pMax").value = f.max ?? "";
   $("pClr").classList.toggle("hidden", !precioActivo(f));
-  const n = filtered.precioHidden || 0;
-  $("precioNote").textContent = precioActivo(f) ? `${n} producto${n === 1 ? "" : "s"} fuera por precio` : "";
+  const out = (filtered.precioOut || []).slice().sort((a, b) => a.shelf / a.size - b.shelf / b.size);
+  $("precioOut").classList.toggle("hidden", !precioActivo(f));
+  $("precioSum").textContent = `${out.length} producto${out.length === 1 ? "" : "s"} fuera por precio`;
+  $("precioList").innerHTML = out.map(p => `<div class="strow"><span class="tag ${p.store}">${storeName(p.store)}</span>
+    <span class="stn"><a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(p.name)}</a></span>
+    <span class="lprecio">${fmt(p.shelf / p.size)}/${esc(p.unit)}</span></div>`).join("") || `<div class="empty">Ninguno.</div>`;
 }
 const leerPrecio = () => {
   const num = id => { const v = parseFloat($(id).value); return isNaN(v) || v <= 0 ? null : v; };
-  store.set("precio:" + cat, { modo: $("pModo").value, min: num("pMin"), max: num("pMax") }); render();
+  store.set("precio:" + cat, { min: num("pMin"), max: num("pMax") }); render();
 };
-["pModo", "pMin", "pMax"].forEach(id => $(id).addEventListener("change", leerPrecio));
-$("pClr").onclick = () => { store.set("precio:" + cat, { modo: filtroPrecio().modo, min: null, max: null }); render(); };
+["pMin", "pMax"].forEach(id => $(id).addEventListener("change", leerPrecio));
+$("pClr").onclick = () => { store.set("precio:" + cat, { min: null, max: null }); render(); };
+
+// ---------- Criterio de una pestaña fija en las búsquedas ----------
+// Ej.: buscando "cafe molido", usar el criterio de ☕ Café (solo los que dicen tostado, sin cápsulas...).
+// crit = clave de la categoría, "" = ninguno (el usuario lo sacó), undefined = automático: se usa si todas las
+// palabras buscadas encajan en una sola pestaña fija ("cafe molido" → Café; "papel higienico" → dos, ninguno).
+const critGuardado = () => { const t = miTab(); return t ? t.crit : store.get("queryCrit", undefined); };
+// Palabras buscadas (sin plural) y si una palabra encaja con una pestaña fija (su nombre o sus palabras obligatorias).
+const palabrasQuery = () => { const stem = w => w.length > 4 ? w.replace(/(es|s)$/, "") : w; return norm(splitQuery(query).pos).split(/\s+/).filter(Boolean).map(stem); };
+const encaja = (c, w) => norm(c.label).includes(w) || c.include.some(rx => rx.test(w)) || !!c.brand?.test(w);
+function critAuto() {
+  const ws = palabrasQuery(); if (!ws.length) return "";
+  const ks = Object.keys(CATEGORIAS).filter(k => ws.every(w => encaja(CATEGORIAS[k], w)));
+  return ks.length === 1 ? ks[0] : "";
+}
+function critCat() {
+  if (!esBusq()) return "";
+  const v = critGuardado(), k = v === undefined ? critAuto() : v;
+  return k && CATEGORIAS[k] ? k : "";
+}
+function guardarCrit(v) {
+  const t = miTab();
+  if (t) { t.crit = v; guardarMisTabs(); } else store.set("queryCrit", v);
+}
+function renderCrit() {
+  const k0 = critCat();
+  // Se ofrecen las pestañas fijas en las que entra algo de lo encontrado (y la que está en uso).
+  const ws = palabrasQuery();
+  const ks = Object.keys(CATEGORIAS).filter(k => k === k0 || (ws.some(w => encaja(CATEGORIAS[k], w)) && products.some(p => enCategoria(p, CATEGORIAS[k]))));
+  $("critRow").innerHTML = !query ? "" : ks.map(k => {
+    const c = CATEGORIAS[k], fuera = products.filter(p => matchesCat(p, conf()) && !enCategoria(p, c)).length;
+    return `<label><input type="checkbox" data-crit="${k}" ${k === k0 ? "checked" : ""}>
+      <span>Usar el criterio de la pestaña ${c.emoji} ${esc(c.tab || c.label)}${c.criterio ? `: ${esc(c.criterio)}` : ""}
+      <span class="sub">(${k === k0 ? "deja" : "dejaría"} afuera ${fuera} producto${fuera === 1 ? "" : "s"} que no entran ahí)</span></span></label>`;
+  }).join("");
+}
+$("critRow").onchange = ev => { const k = ev.target.dataset?.crit; if (!k) return; guardarCrit(ev.target.checked ? k : ""); render(); };
 function filtered() {
-  const c = conf(), fp = filtroPrecio();
+  const c = conf(), fp = filtroPrecio(), ck = critCat(), crit = ck ? CATEGORIAS[ck] : null;
   filtered.lastHidden = products.filter(p => enCategoria(p, c) && hasZonaStock(p) === false).length;
-  filtered.precioHidden = 0;
+  filtered.precioOut = [];
   const ex = S.excluded.map(s => s.trim().toUpperCase()).filter(Boolean);
   return products.filter(p => {
     if (ex.some(b => p.brand.includes(b) || p.name.toUpperCase().includes(b))) return false;
     if (!enCategoria(p, c)) return false;
+    if (crit && !enCategoria(p, crit)) return false;
     if (S.zona.only && hasZonaStock(p) === false) return false;
-    if (!pasaPrecio(p, fp)) { filtered.precioHidden++; return false; }
+    if (!pasaPrecio(p, fp)) { filtered.precioOut.push(p); return false; }
     if (cat !== "leche") return true;
     if (!S.tipos.special && SPECIAL_RX.test(p.name)) return false;
     if (p.tipo === "larga" && !S.tipos.larga) return false;
@@ -956,7 +1010,7 @@ function render() {
   renderSinTipo();
   renderZona(list);
   renderPrecio();
-  if (esBusq()) renderExcl(list.length);
+  if (esBusq()) { renderExcl(list.length); renderCrit(); }
 }
 // Papeles que no aclaran simple/doble: el usuario los clasifica (solo en las pestañas de papel).
 function renderSinTipo() {
@@ -1294,6 +1348,7 @@ $("searchForm").onsubmit = ev => {
   $("q").value = sq.pos;
   if (sq.pos === query && products.length) { render(); return refresh(); }
   query = sq.pos; guardarQuery();
+  if (!miTab()) try { localStorage.removeItem("superscrap:queryCrit"); } catch {} // búsqueda nueva: el criterio vuelve a ser automático
   products = []; fetchedAt = null;
   brandSel.clear(); saveBrands();
   render(); refresh();
@@ -1319,7 +1374,7 @@ $("miTabBar").onclick = ev => {
   const a = ev.target.closest("[data-mt]")?.dataset.mt, t = miTab(); if (!a) return;
   if (a === "new") {
     const n = prompt("Nombre de la pestaña:", query); if (!n || !n.trim()) return;
-    const nt = { id: nuevoId(), nombre: n.trim(), q: query, excl: [...qExcl] };
+    const nt = { id: nuevoId(), nombre: n.trim(), q: query, excl: [...qExcl], crit: critGuardado() };
     misTabs.push(nt); guardarMisTabs();
     // Arranca con lo que ya está cargado en 🔎 Buscar (no hace falta volver a buscar).
     store.set(cacheKey(MI + nt.id, "products"), products); store.set(cacheKey(MI + nt.id, "fetchedAt"), fetchedAt);
