@@ -60,6 +60,7 @@ input,select{background:var(--card);border:1px solid var(--line);border-radius:7
 .verdict.coto .store{color:var(--coto)} .verdict.dia .store{color:var(--dia)} .verdict.carrefour .store{color:var(--carrefour)}
 .verdict .price{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
 .verdict .vs{font-size:13px;color:var(--muted);margin-top:6px}
+.verdict .pname a,.verdict .vs a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:2px}
 .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media (max-width:900px){.cols{grid-template-columns:1fr}}
 .col h4{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:6px}
@@ -176,6 +177,11 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
 .lauto{margin:0 0 0 16px;font-size:11px}
 .lauto a{color:inherit}
 .row.precio input{width:100px}
+.filtros{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-top:12px}
+.filtros .zonatoggle{margin-top:0}
+.pfiltro summary{font-size:14px;font-weight:600;color:var(--muted)}
+.pfiltro.on summary{color:var(--warn)}
+.pfiltro[open]{flex-basis:100%}
 .precioout{margin-top:6px;font-size:13px}
 .precioout summary{font-size:13px;font-weight:600;color:var(--muted)}
 .precioout .strow{padding:4px 0}
@@ -206,7 +212,10 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
   h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   header .ghostlink,header button{padding:7px 10px;font-size:13px}
   #status{order:3;flex-basis:100%;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tabs{gap:5px;margin-bottom:10px}
+  .tabs{gap:5px;margin:0 -12px 10px;padding:0 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tabs::-webkit-scrollbar{display:none}
+  .filtros{margin-top:8px;gap:4px 14px}
+  .pfiltro summary{font-size:13px}
   .tab{padding:5px 10px;font-size:13px}
   .card{margin-bottom:10px}
   .days{flex-wrap:nowrap;gap:4px}
@@ -271,19 +280,24 @@ details summary{cursor:pointer;font-weight:700;font-size:16px}
     <h3 class="hidemob">Día de compra</h3>
     <div class="days" id="days"></div>
     <div class="daynote" id="daynote"></div>
-    <label class="zonatoggle"><input type="checkbox" id="zonaOnly"> Solo con stock en mi zona</label>
-    <div class="sub hidemob" id="zonaNote"></div>
-    <div class="row precio">
-      <span id="pLabel" title="Precio de la web por litro, kilo o metro (el que se usa para comparar)">Precio por kilo</span>
-      <span>desde</span><input type="number" id="pMin" min="0" step="any" placeholder="$ mínimo" inputmode="decimal">
-      <span>hasta</span><input type="number" id="pMax" min="0" step="any" placeholder="$ máximo" inputmode="decimal">
-      <button type="button" class="ghost" id="pClr" title="Sacar el filtro de precio">✕</button>
+    <!-- Filtros en una línea (el de precio, plegado) para que en el celular los mejores precios se vean sin bajar. -->
+    <div class="filtros">
+      <label class="zonatoggle"><input type="checkbox" id="zonaOnly"> Solo con stock en mi zona</label>
+      <details class="pfiltro" id="pFiltro"><summary id="pSum">💲 Filtrar por precio</summary>
+        <div class="row precio">
+          <span id="pLabel" title="Precio de la web por litro, kilo o metro (el que se usa para comparar)">Precio por kilo</span>
+          <span>desde</span><input type="number" id="pMin" min="0" step="any" placeholder="$ mínimo" inputmode="decimal">
+          <span>hasta</span><input type="number" id="pMax" min="0" step="any" placeholder="$ máximo" inputmode="decimal">
+          <button type="button" class="ghost" id="pClr" title="Sacar el filtro de precio">✕</button>
+        </div>
+        <details class="precioout hidden" id="precioOut"><summary id="precioSum"></summary><div id="precioList"></div></details>
+      </details>
     </div>
-    <details class="precioout hidden" id="precioOut"><summary id="precioSum"></summary><div id="precioList"></div></details>
+    <div class="sub hidemob" id="zonaNote"></div>
   </section>
 
   <section class="card">
-    <h2>¿Dónde conviene comprar?</h2>
+    <h2 class="hidemob">¿Dónde conviene comprar?</h2>
     <div class="grid2" id="verdicts"></div>
   </section>
 
@@ -920,6 +934,10 @@ function renderPrecio() {
   $("pClr").classList.toggle("hidden", !precioActivo(f));
   const out = (filtered.precioOut || []).slice().sort((a, b) => a.shelf / a.size - b.shelf / b.size);
   $("precioOut").classList.toggle("hidden", !precioActivo(f));
+  const ut = UNIDAD_TXT[u] || u;
+  $("pFiltro").classList.toggle("on", precioActivo(f));
+  $("pSum").textContent = !precioActivo(f) ? "💲 Filtrar por precio" :
+    `💲 Precio por ${ut}: ${f.min != null ? "desde " + fmt(f.min) : ""}${f.min != null && f.max != null ? " " : ""}${f.max != null ? "hasta " + fmt(f.max) : ""} · ${out.length} fuera`;
   $("precioSum").textContent = `${out.length} producto${out.length === 1 ? "" : "s"} fuera por precio`;
   $("precioList").innerHTML = out.map(p => `<div class="strow"><span class="tag ${p.store}">${storeName(p.store)}</span>
     <span class="stn"><a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(p.name)}</a></span>
@@ -1049,6 +1067,10 @@ function renderTabs() {
   const tabs = [...Object.entries(CATEGORIAS).map(([k, c]) => [k, c.emoji + " " + (c.tab || c.label)]), ...misTabs.map(t => [MI + t.id, "⭐ " + t.nombre]),
     [SEARCH, "🔎 Buscar"], [LISTAS, "🧾 Listas"], [PROMOS, "💳 Descuentos"]];
   $("tabs").innerHTML = tabs.map(([k, l]) => `<button class="tab ${k === cat ? "on" : ""}" data-cat="${k}">${esc(l)}</button>`).join("");
+  // En el celular las pestañas van en un renglón que se desliza: que la elegida quede a la vista.
+  const tb = $("tabs"), on = tb.querySelector(".tab.on");
+  if (on && tb.scrollWidth > tb.clientWidth && renderTabs.ultima !== cat) tb.scrollLeft = on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2;
+  renderTabs.ultima = cat;
   const title = cat === PROMOS ? "Descuentos" : cat === LISTAS ? "Listas" :
     miTab() ? miTab().nombre : cat === SEARCH ? (query ? `“${query}”` + (qExcl.length ? " sin " + qExcl.join(", ") : "") : "Buscar") : conf().label;
   $("title").textContent = "🛒 SuperScrap · " + title;
@@ -1127,8 +1149,8 @@ function renderVerdicts(top) {
       <h3>${title}</h3>
       <div class="store">${storeName(win.p.store)}</div>
       <div class="price">${fmt(win.x[pk])}${pu ? ` <span class="sub">(${pu})</span>` : ""}</div>
-      <div class="pname">${esc(win.p.name)}${qty}</div>${stockHTML(win.p)}
-      ${lose ? `<div class="vs">${diff < 0.5 ? "Empate con" : `${fmt(diff)}${k === key ? "/" + unitOf(win.p) : ""} (${(diff / lose.x[k] * 100).toFixed(1)}%) más barato que`} lo mejor de ${storeName(lose.p.store)}: ${esc(lose.p.name)} a ${fmt(lose.x[pk])}</div>` : ""}
+      <div class="pname"><a href="${esc(win.p.url)}" target="_blank" rel="noopener" title="Ver en la web de ${storeName(win.p.store)}">${esc(win.p.name)} ↗</a>${qty}</div>${stockHTML(win.p)}
+      ${lose ? `<div class="vs">${diff < 0.5 ? "Empate con" : `${fmt(diff)}${k === key ? "/" + unitOf(win.p) : ""} (${(diff / lose.x[k] * 100).toFixed(1)}%) más barato que`} lo mejor de ${storeName(lose.p.store)}: <a href="${esc(lose.p.url)}" target="_blank" rel="noopener">${esc(lose.p.name)}</a> a ${fmt(lose.x[pk])}</div>` : ""}
     </div>`;
   };
   $("verdicts").innerHTML = card("Comprando 1 unidad", "one") + card("Aprovechando promos", "best");
