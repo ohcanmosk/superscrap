@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-03T18:14:54.795Z",
+  "updated": "2026-12-04T04:20:29.670Z",
   "ok": {
     "dia-enteras": 16,
     "dia-descremadas": 18,
@@ -12,9 +12,6 @@
     "atun-dia": 13,
     "atun-coto": 53,
     "atun-carrefour": 15,
-    "milasoja-dia": 9,
-    "milasoja-coto": 24,
-    "milasoja-carrefour": 50,
     "papelsimple-dia": 17,
     "papelsimple-coto": 35,
     "papelsimple-carrefour": 50,
@@ -23,9 +20,9 @@
     "papeldoble-coto": 35,
     "papeldoble-carrefour": 50,
     "papeldoble-carrefour-2": 50,
-    "dia-stock": 88,
-    "carrefour-stock": 315,
-    "promos": 117
+    "dia-stock": 79,
+    "carrefour-stock": 265,
+    "promos": 115
   },
   "errors": {}
 }
