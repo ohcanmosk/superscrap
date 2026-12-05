@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const { CATEGORIAS, ZONA, SIMULATION, PAPEL_TIPO_CONOCIDO } = require("./categorias.js");
-const { tamano, tamanoCoto, vtexOffer, cotoOffer, matchesCat } = require("./comun.js");
+const { tamano, tamanoCoto, vtexOffer, cotoOffer, matchesCat, esSocio } = require("./comun.js");
 const { bajarPromos, combinarHistorial } = require("./promos.js");
 // Las URLs salen de categorias.js (las mismas que usa index.html). Clave = nombre del archivo.
 const SOURCES = {}; // nombre → { url, store, cat }
@@ -63,6 +63,9 @@ function trimVtex(list) {
       items: [{ itemId: it.itemId, images: (it.images || []).slice(0, 1).map(i => ({ imageUrl: i.imageUrl })),
         sellers: [{ commertialOffer: { Price: o.Price, ListPrice: o.ListPrice, IsAvailable: o.IsAvailable,
           AvailableQuantity: o.AvailableQuantity,
+          // Carrefour: "Mi CRF ... Doble Precio" (precio de socios ya restado), lo lee vtexOffer.
+          DiscountHighLight: (o.DiscountHighLight || []).map(t => ({ Name: t["<Name>k__BackingField"] || t.Name }))
+            .filter(t => /mi crf|mi carrefour/i.test(t.Name || "")),
           Teasers: (o.Teasers || []).map(t => ({ Name: t["<Name>k__BackingField"] || t.Name })) } }] }],
     };
   });
@@ -99,8 +102,8 @@ function productosHistorial(cat, store, j) {
     if (!o || !name || !(matchesCat({ name, brand }, c) || conocido)) return;
     const sz = store === "coto" ? tamanoCoto(name, c, o) : tamano(name, c);
     if (cat === "leche" && (sz.size < 0.5 || sz.size > 2)) return;
-    // El histórico no cuenta las promos solo para socios de Comunidad Coto.
-    const best = o.promos.filter(x => !x.comunidad).reduce((b, x) => !b || x.unit < b.unit ? x : b, null);
+    // El histórico no cuenta las promos solo para socios (Comunidad Coto, Mi Carrefour).
+    const best = o.promos.filter(x => !esSocio(x)).reduce((b, x) => !b || x.unit < b.unit ? x : b, null);
     out[store + ":" + id] = {
       info: [name, (brand || "").toUpperCase(), store, sz ? r2(sz.size) : null, sz ? sz.unit : null],
       // [precio sin promo, precio de lista, mejor precio c/u con promo, unidades que pide la promo, texto de la promo]

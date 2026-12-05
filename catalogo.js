@@ -13,12 +13,12 @@
 // Histórico (para el histórico de las listas de compras): historial/<súper>.json, los últimos HIST_DIAS (30) días, solo los cambios.
 //   { v, store, dias: [día, ...], p: { "<id>": [[día, precio, unidades, c/u, unidades, c/u...], [día] ...] } }
 //   día = número de día (días desde 1/1/1970, fecha de Argentina); [día] solo = ese día no estaba en el catálogo.
-//   Las promos son las del producto (sin las de Comunidad Coto, que son solo para socios). Cada entrada vale desde
+//   Las promos son las del producto (sin las de socios: Comunidad Coto, Mi Carrefour). Cada entrada vale desde
 //   ese día hasta la siguiente; se guarda la última de antes del período para saber el precio del primer día.
 
 const fs = require("fs");
 const path = require("path");
-const { vtexOffer, cotoOffer, esComunidad } = require("./comun.js");
+const { vtexOffer, cotoOffer, esSocio } = require("./comun.js");
 
 const OUT = process.argv[2] || path.join(__dirname, "catalogo");
 const UA = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "application/json" };
@@ -136,7 +136,7 @@ function actualizarHistorial(store, items, hoy) {
   };
   for (const r of items) {
     const id = String(r[0]); vistos.add(id);
-    const promos = (r[6] || []).filter(([, , text]) => !esComunidad({ text })).flatMap(([q, u]) => [q, u]);
+    const promos = (r[6] || []).filter(([, , text]) => !esSocio({ text })).flatMap(([q, u]) => [q, u]);
     poner(id, [hoy, r[4], ...promos]);
   }
   // Los que ya no están en el catálogo: [día] (sin precio), si antes tenían.

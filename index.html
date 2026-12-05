@@ -417,8 +417,8 @@ const DAYS_FULL = ["domingo","lunes","martes","miércoles","jueves","viernes","s
 // Categorías (URLs y filtros) en categorias.js, compartido con scrape.js.
 const { CATEGORIAS, ZONA, SIMULATION, STOCK_CAP, buscar } = window.SuperScrapCats;
 // Lectura de tamaños, promos y precios (compartido con scrape.js e historico.html).
-const { norm, tamano, tamanoCoto, vtexOffer, cotoOffer, matchesCat, MEDIOS, promosUsables, excluido } = window.SuperScrapComun;
-// Promos del producto que el usuario puede usar (las de Comunidad Coto, solo si la marcó en sus medios).
+const { norm, tamano, tamanoCoto, vtexOffer, cotoOffer, matchesCat, MEDIOS, promosUsables, esSocio, excluido } = window.SuperScrapComun;
+// Promos del producto que el usuario puede usar (las de socios, Comunidad Coto / Mi Carrefour, solo si las marcó en sus medios).
 const promosDe = p => promosUsables(p.promos, S.medios);
 // Papel higiénico que no aclara simple/doble: clasificación del usuario { "<súper>:<id>": "simple" | "doble" }.
 let papelTipo = {};
@@ -439,7 +439,9 @@ const SPECIAL_RX = /lactosa|protein|prote[ií]na|colageno|colágeno|calcio|multi
 
 const DEFAULT_SETTINGS = {
   // Medios de pago que tiene el usuario ("mercadopago": true...) y dónde compra (local / online).
-  medios: { mercadopago: true },
+  // Comunidad Coto y Mi Carrefour (programas de socios, gratis) marcados por defecto: los precios para socios se usan
+  // y se aclaran ("(socios)" en la nota, aviso en el veredicto). Se desmarcan en 💳 Descuentos.
+  medios: { mercadopago: true, comunidad: true, micarrefour: true },
   donde: "local",
   // Filtros de la pestaña Descuentos.
   pf: { quien: "mios", super: "", cuotas: false },
@@ -459,6 +461,8 @@ let S = Object.assign(structuredClone(DEFAULT_SETTINGS), store.get("settings", {
 // Si tenía Club Dia activado, queda marcado como medio (el cupón de los martes).
 if (S.club?.on && !("clubdia" in S.medios)) S.medios.clubdia = true;
 delete S.cotoWeekend; delete S.club;
+// Dic 2026: Comunidad Coto y Mi Carrefour pasan a estar marcados por defecto (una sola vez; después se pueden desmarcar).
+if (!S.sociosDef) { S.medios.comunidad = true; S.medios.micarrefour = true; S.sociosDef = 1; }
 S.pf = Object.assign(structuredClone(DEFAULT_SETTINGS.pf), S.pf);
 // Caché por categoría (la de leches mantiene las claves viejas "products"/"fetchedAt").
 const cacheKey = (c, k) => c === "leche" ? k : k + ":" + c;
@@ -846,7 +850,8 @@ function priceFor(p, d) {
   // 1 unidad: precio de góndola, o (Coto) descuentos de 1 unidad que vienen en dtoDescuentos.
   const uno = [{ v: p.shelf, notes: [], qty: 1 }];
   const promos = promosDe(p);
-  if (p.store === "coto") promos.filter(x => x.qty <= 1).forEach(x => uno.push({ v: x.unit, notes: [x.text], promo: true, qty: 1 }));
+  // (y Mi Carrefour: precio para socios, que la web publica ya restado; vtexOffer lo separa como promo de 1 unidad).
+  promos.filter(x => x.qty <= 1 && (p.store === "coto" || esSocio(x))).forEach(x => uno.push({ v: x.unit, notes: [x.text], promo: true, qty: 1, socio: esSocio(x) }));
   const uno2 = uno.flatMap(c => [c, conPago(c)]).map(conCupon);
   const o = menor(uno2);
   const varios = promos.map(x => ({ v: x.unit, notes: [promoTxt(x, p)], promo: true, qty: x.qty })).flatMap(c => [c, conPago(c)]).map(conCupon);
@@ -857,7 +862,9 @@ function priceFor(p, d) {
   // pay1 = lo que se paga llevando 1 con esos descuentos (columna de "Todos los productos"). best = el mejor c/u.
   const best = bst.v, one = p.shelf, pay1 = o.v;
   // Precio por kg/L (null si no se sabe el tamaño del envase).
+  // socio = el precio es para socios ("comunidad" / "micarrefour"): se avisa en el veredicto.
   return { one, oneNote: oferta.join(""), pay1, pay1Note, best, bestNote: bst === o ? pay1Note : bst.notes.join(" · "), bestQty: bst.qty,
+    pay1Socio: o.socio || null, bestSocio: bst.socio || null,
     oneU: p.size ? one / p.size : null, pay1U: p.size ? pay1 / p.size : null, bestU: p.size ? best / p.size : null };
 }
 // Orden: primero los de tamaño conocido por precio por kg/L; los de tamaño desconocido al final, por precio.
@@ -1152,6 +1159,7 @@ function renderVerdicts(top) {
       <div class="store">${storeName(win.p.store)}</div>
       <div class="price">${fmt(win.x[pk])}${win.p.ofertaWeb ? `<sup title="Oferta de la web: en el local puede salir ${fmt(win.p.list)}">*</sup>` : ""}${pu ? ` <span class="sub">(${pu})</span>` : ""}</div>
       ${win.p.ofertaWeb ? `<div class="tag warn" style="margin:2px 0">* oferta de la web: en el local puede salir ${fmt(win.p.list)}</div>` : ""}
+      ${mode === "best" && win.x.bestSocio ? `<div class="tag" style="margin:2px 0" title="Desmarcalo en 💳 Descuentos si no sos socio">Precio para socios de ${esc(MEDIOS[win.x.bestSocio].label)}</div>` : ""}
       <div class="pname"><a href="${esc(win.p.url)}" target="_blank" rel="noopener" title="Ver en la web de ${storeName(win.p.store)}">${esc(win.p.name)} ↗</a>${qty}</div>${stockHTML(win.p)}
       ${lose ? `<div class="vs">${diff < 0.5 ? "Empate con" : `${fmt(diff)}${k === key ? "/" + unitOf(win.p) : ""} (${(diff / lose.x[k] * 100).toFixed(1)}%) más barato que`} lo mejor de ${storeName(lose.p.store)}: <a href="${esc(lose.p.url)}" target="_blank" rel="noopener">${esc(lose.p.name)}</a> a ${fmt(lose.x[pk])}</div>` : ""}
     </div>`;
@@ -1249,7 +1257,7 @@ function logoHTML(k) {
 }
 // Medios que aparecen en alguna promo (más Mercado Pago y MODO siempre), agrupados por tipo.
 function mediosDisponibles() {
-  const ks = new Set(["mercadopago", "modo"]);
+  const ks = new Set(["mercadopago", "modo", "comunidad", "micarrefour"]); // los programas de socios, para poder desmarcarlos
   (promosData?.promos || []).forEach(p => { ks.add(p.medio); if (p.banco) ks.add(p.banco); });
   ks.delete("todos");
   return [...ks].filter(k => MEDIOS[k]);

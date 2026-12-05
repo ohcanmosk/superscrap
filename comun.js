@@ -78,8 +78,24 @@
     if (!o || !o.Price || !o.IsAvailable) return null;
     const teasers = (o.Teasers || []).map(t => t["<Name>k__BackingField"] || t.Name || "")
       .map(t => storeId === "carrefour" ? cleanCarrefourTeaser(t) : t).filter(Boolean);
-    const promos = teasers.map(t => parseDiaTeaser(t, o.Price)).filter(x => x && x.unit > 0 && x.unit < o.Price);
     const list = Math.max(o.ListPrice || 0, o.Price);
+    // Carrefour "Doble Precio" ("PROMO-Mi CRF -mfl-1-9-Dto de 9% Doble Precio" en DiscountHighLight): el precio que
+    // publica ya tiene restado el descuento de Mi Carrefour, que en el local es solo para socios (etiquetas del
+    // Hiper Ituzaingó, 4/12/2026: lista $7290, "Mi Carrefour" $6750). Se toma como precio el de antes del descuento
+    // y Mi Carrefour queda como promo de 1 unidad solo para socios (medio "micarrefour"). Las promos por cantidad
+    // (2x1, 2do al X%) se calculan sobre ese precio: en el local no se suman a Mi Carrefour.
+    if (storeId === "carrefour") {
+      const mi = (o.DiscountHighLight || []).map(t => t["<Name>k__BackingField"] || t.Name || "").find(t => /mi crf|mi carrefour/i.test(t));
+      const pct = mi && +((mi.match(/(\d+(?:[.,]\d+)?)\s*%/) || [])[1] || "").replace(",", ".");
+      if (mi && list > o.Price) {
+        const shelf = pct > 0 && pct < 100 ? Math.min(list, Math.round(o.Price / (1 - pct / 100) * 100) / 100) : list;
+        const promos = teasers.map(t => parseDiaTeaser(t, shelf)).filter(x => x && x.unit > 0 && x.unit < shelf);
+        const p = Math.round((1 - o.Price / shelf) * 100);
+        if (o.Price < shelf) promos.push({ qty: 1, unit: o.Price, text: `Mi Carrefour −${p}% (socios)`, socio: "micarrefour" });
+        return { shelf, list, promos };
+      }
+    }
+    const promos = teasers.map(t => parseDiaTeaser(t, o.Price)).filter(x => x && x.unit > 0 && x.unit < o.Price);
     // Dia: los de la colección "2do al X% fijo" publican como precio el promedio llevando 2 (leche DIA: lista $2390,
     // web $1790 = (2390 + 1195) / 2), sin teaser. En el local se cobra a precio de lista llevando 1 (ticket del
     // 3/12/2026), así que se toma como promo de 2 unidades. Solo si el precio coincide con ese promedio (±1%).
@@ -114,8 +130,8 @@
         const q = (String(d.textoLlevando || "").match(/(\d+)/) || [])[1];
         // "+10%" con imagen comunidad.png = descuento adicional solo para socios de Comunidad Coto.
         const comunidad = /comunidad/i.test(d.imagenDescuento || "");
-        return { qty: q ? +q : 1, unit, text: (d.textoDescuento || "").trim() + (q ? " llevando " + q : "") + (comunidad ? " Comunidad Coto" : ""),
-          ...(comunidad ? { comunidad: true } : {}) };
+        return { qty: q ? +q : 1, unit, text: (d.textoDescuento || "").trim() + (q ? " llevando " + q : "") + (comunidad ? " Comunidad Coto (socios)" : ""),
+          ...(comunidad ? { comunidad: true, socio: "comunidad" } : {}) };
       }).filter(x => x.unit > 0 && x.unit < shelf);
     } catch {}
     let list = shelf, noAcum = false;
@@ -198,6 +214,8 @@
     empleados:    { label: "Empleados públicos", tipo: "beneficio", rx: /emplead[oa](\/a)? public/ },
     clublanacion: { label: "Club La Nación", tipo: "beneficio", rx: /club ?(la ?)?nacion/ },
     comunidad:    { label: "Comunidad Coto", tipo: "beneficio", rx: /comunidad/ },
+    // Programa de socios de Carrefour: precio "Mi Carrefour" de las etiquetas ("Doble Precio" en la web).
+    micarrefour:  { label: "Mi Carrefour", tipo: "beneficio", rx: /mi carrefour|mi crf/ },
     // Cupón Club Dia de los martes (socios).
     clubdia:      { label: "Club Dia", tipo: "beneficio", rx: /club ?dia/ },
     // Varias marcas juntas ("Visa, Mastercard, Amex y Cabal") = cualquier tarjeta de crédito.
@@ -220,9 +238,12 @@
     return { medio: banco || de("beneficio") || de("todos") || de("tarjeta"), banco: null };
   }
 
-  // Promos que puede usar el usuario: las de Comunidad Coto solo si es socio (medio "comunidad").
-  const esComunidad = x => x.comunidad || /comunidad coto/i.test(x.text || "");
-  const promosUsables = (promos, medios) => (promos || []).filter(x => !esComunidad(x) || (medios && medios.comunidad));
+  // Promos solo para socios: Comunidad Coto (medio "comunidad") y Mi Carrefour (medio "micarrefour"). Devuelve el
+  // medio que hace falta, o null. Por el texto también, porque el catálogo guarda solo [unidades, precio, texto].
+  const esSocio = x => x.socio || (x.comunidad || /comunidad coto/i.test(x.text || "") ? "comunidad" : /mi carrefour/i.test(x.text || "") ? "micarrefour" : null);
+  const esComunidad = x => esSocio(x) === "comunidad";
+  // Promos que puede usar el usuario: las de socios, solo si marcó ese programa en sus medios.
+  const promosUsables = (promos, medios) => (promos || []).filter(x => { const k = esSocio(x); return !k || !!(medios && medios[k]); });
 
   // Exclusiones de un cupón (Club Dia: leches infantiles, golosinas, vinos, carnes, mostrador), por la categoría del
   // producto en Dia ("/Carnicería/...", "/Almacén/Golosinas y Alfajores/...") y, si no hay, por el nombre.
@@ -236,7 +257,7 @@
   const excluido = (p, cup) => (cup.excluye || []).some(k => EXCLUYE_RX[k] &&
     EXCLUYE_RX[k].test(norm((p.cat || "") + " " + p.name)) && !(k === "carnes" && /soja|vegetal|veggie/.test(norm(p.name))));
 
-  const api = { esComunidad, promosUsables, numAR, norm, parseSize, parseMetros, parseMetrosDetalle, tamano, tamanoCoto, parseDiaTeaser, cleanCarrefourTeaser, vtexOffer, cotoOffer, matchesCat, MEDIOS, clasificarMedio, EXCLUYE_RX, excluido };
+  const api = { esSocio, esComunidad, promosUsables, numAR, norm, parseSize, parseMetros, parseMetrosDetalle, tamano, tamanoCoto, parseDiaTeaser, cleanCarrefourTeaser, vtexOffer, cotoOffer, matchesCat, MEDIOS, clasificarMedio, EXCLUYE_RX, excluido };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SuperScrapComun = api;
 })(this);
