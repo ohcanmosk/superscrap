@@ -102,8 +102,9 @@ function productosHistorial(cat, store, j) {
     if (!o || !name || !(matchesCat({ name, brand }, c) || conocido)) return;
     const sz = store === "coto" ? tamanoCoto(name, c, o) : tamano(name, c);
     if (cat === "leche" && (sz.size < 0.5 || sz.size > 2)) return;
-    // El histórico no cuenta las promos solo para socios (Comunidad Coto, Mi Carrefour).
-    const best = o.promos.filter(x => !esSocio(x)).reduce((b, x) => !b || x.unit < b.unit ? x : b, null);
+    // El histórico no cuenta las promos solo para socios de Comunidad Coto y Mi Carrefour. El precio Club Dia sí (es
+    // el precio de las ofertas de Dia; historico.html lo saca si el usuario no tiene Club Dia).
+    const best = o.promos.filter(x => [null, "clubdia"].includes(esSocio(x))).reduce((b, x) => !b || x.unit < b.unit ? x : b, null);
     out[store + ":" + id] = {
       info: [name, (brand || "").toUpperCase(), store, sz ? r2(sz.size) : null, sz ? sz.unit : null],
       // [precio sin promo, precio de lista, mejor precio c/u con promo, unidades que pide la promo, texto de la promo]

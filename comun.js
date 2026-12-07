@@ -96,25 +96,24 @@
       }
     }
     const promos = teasers.map(t => parseDiaTeaser(t, o.Price)).filter(x => x && x.unit > 0 && x.unit < o.Price);
-    // Dia: los de la colección "2do al X% fijo" publican como precio el promedio llevando 2 (leche DIA: lista $2390,
-    // web $1790 = (2390 + 1195) / 2), sin teaser. En el local se cobra a precio de lista llevando 1 (ticket del
-    // 3/12/2026), así que se toma como promo de 2 unidades. Solo si el precio coincide con ese promedio (±1%).
-    if (storeId === "dia" && list > o.Price) {
-      for (const n of Object.values(p.productClusters || {})) {
-        const m = /^\s*2d[oa] al (\d+)\s*% fijo\s*$/i.exec(n || ""); if (!m) continue;
-        if (Math.abs(o.Price - list * (1 - m[1] / 200)) > list * 0.01) continue;
-        return { shelf: list, list, promos: [...promos, { qty: 2, unit: o.Price, text: `2do al ${m[1]}%` }] };
-      }
-    }
-    // Dia: una oferta (lista > precio) que no está en una colección "X% fijo" que coincida con el precio puede ser
-    // solo de la web (rollo de cocina 120: web $2065, en el local $3440 el 3/12/2026; el papel 80 m, en "40% fijo",
-    // sí se respetó). Se marca ofertaWeb: se muestra con * y el precio que puede salir en el local.
+    // Dia: una oferta (lista > precio) es, en el local, el precio para socios de Club Dia: "Tu precio con ClubDia
+    // $1790 c/u, precio regular $2390" (leche DIA) y "$2560, regular $3945" (pan Lactal 330 g), carteles y ticket
+    // del 7/12/2026 con la tarjeta Club Dia: 2 leches a $1790 + "AHORRO CLUBDIA 1200". Sin la tarjeta se cobra la
+    // lista (leche DIA y rollo de cocina 120, ticket del 3/12/2026). Se toma la lista como precio y el de la web como
+    // promo de 1 unidad para socios (medio "clubdia", como Mi Carrefour). Excepción: los de una colección "X% fijo"
+    // que coincide con el precio son para todos (papel 80 m en "40% fijo", respetado sin la tarjeta el 3/12).
+    // Las promos por cantidad (2do al X%) se calculan sobre la lista: no se suman al precio Club Dia.
     if (storeId === "dia" && list > o.Price) {
       const fijo = Object.values(p.productClusters || {}).some(n => {
         const m = /^\s*(\d+)\s*% fijo\s*$/i.exec(n || "");
         return m && Math.abs(o.Price - list * (1 - m[1] / 100)) <= list * 0.01;
       });
-      if (!fijo) return { shelf: o.Price, list, promos, ofertaWeb: true };
+      if (!fijo) {
+        const ps = teasers.map(t => parseDiaTeaser(t, list)).filter(x => x && x.unit > 0 && x.unit < list);
+        const pct = Math.round((1 - o.Price / list) * 100);
+        ps.push({ qty: 1, unit: o.Price, text: `Precio Club Dia −${pct}% (socios)`, socio: "clubdia" });
+        return { shelf: list, list, promos: ps };
+      }
     }
     return { shelf: o.Price, list, promos };
   }
@@ -216,7 +215,7 @@
     comunidad:    { label: "Comunidad Coto", tipo: "beneficio", rx: /comunidad/ },
     // Programa de socios de Carrefour: precio "Mi Carrefour" de las etiquetas ("Doble Precio" en la web).
     micarrefour:  { label: "Mi Carrefour", tipo: "beneficio", rx: /mi carrefour|mi crf/ },
-    // Cupón Club Dia de los martes (socios).
+    // Club Dia (socios): precio Club Dia de las ofertas y cupón de los martes.
     clubdia:      { label: "Club Dia", tipo: "beneficio", rx: /club ?dia/ },
     // Varias marcas juntas ("Visa, Mastercard, Amex y Cabal") = cualquier tarjeta de crédito.
     tarjetas:     { label: "Tarjetas de crédito", tipo: "tarjeta", rx: /(visa|mastercard|american express|amex|cabal)\b.*(?!\1)(visa|mastercard|american express|amex|cabal)\b/ },
@@ -238,9 +237,11 @@
     return { medio: banco || de("beneficio") || de("todos") || de("tarjeta"), banco: null };
   }
 
-  // Promos solo para socios: Comunidad Coto (medio "comunidad") y Mi Carrefour (medio "micarrefour"). Devuelve el
-  // medio que hace falta, o null. Por el texto también, porque el catálogo guarda solo [unidades, precio, texto].
-  const esSocio = x => x.socio || (x.comunidad || /comunidad coto/i.test(x.text || "") ? "comunidad" : /mi carrefour/i.test(x.text || "") ? "micarrefour" : null);
+  // Promos solo para socios: Comunidad Coto (medio "comunidad"), Mi Carrefour ("micarrefour") y el precio Club Dia
+  // ("clubdia"). Devuelve el medio que hace falta, o null. Por el texto también, porque el catálogo guarda solo
+  // [unidades, precio, texto].
+  const esSocio = x => x.socio || (x.comunidad || /comunidad coto/i.test(x.text || "") ? "comunidad"
+    : /mi carrefour/i.test(x.text || "") ? "micarrefour" : /precio club dia/i.test(x.text || "") ? "clubdia" : null);
   const esComunidad = x => esSocio(x) === "comunidad";
   // Promos que puede usar el usuario: las de socios, solo si marcó ese programa en sus medios.
   const promosUsables = (promos, medios) => (promos || []).filter(x => { const k = esSocio(x); return !k || !!(medios && medios[k]); });

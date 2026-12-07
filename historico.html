@@ -201,7 +201,7 @@ const FILTRO_VACIO = { super: [], formato: [], marca: [], texto: "" };
 let F = structuredClone(FILTRO_VACIO);
 const cargarFiltros = () => { F = Object.assign(structuredClone(FILTRO_VACIO), store.get("histFiltros:" + cat, {})); };
 const guardarFiltros = () => store.set("histFiltros:" + cat, F);
-const { norm, excluido, MEDIOS } = window.SuperScrapComun;
+const { norm, excluido, MEDIOS, esSocio } = window.SuperScrapComun;
 // Cupón Club Dia de los martes: se cuenta en "con promo" si el usuario tiene Club Dia en sus medios de pago (como en la app).
 const misMedios = store.get("settings", {}).medios || {};
 let cupones = []; // cupones vistos por el robot (data/promos.json: vigentes + "vistas", que guarda 70 días)
@@ -281,7 +281,9 @@ function aviso(t) { $("aviso").textContent = t; $("aviso").hidden = false; }
 
 // Precio de un producto en una toma: { sin, con, txt }. "con" = el menor entre sin promo y la mejor promo c/u.
 function precioToma(v) {
-  const [s, , pu, pq, txt] = v;
+  let [s, , pu, pq, txt] = v;
+  // Precio Club Dia (ofertas de Dia): solo si el usuario tiene Club Dia en sus medios, como en la app.
+  if (pu != null && esSocio({ text: txt }) && !misMedios[esSocio({ text: txt })]) pu = null;
   const con = pu != null && pu < s ? pu : s;
   const conPromo = pu != null && pu < s;
   return { sin: s, con, txt: conPromo ? txt + (pq > 1 && !/llevando/i.test(txt) ? ` (llevando ${pq})` : "") : "" };
