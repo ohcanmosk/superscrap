@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-07T23:51:53.990Z",
+  "updated": "2026-12-08T05:05:09.235Z",
   "ok": {
     "dia-enteras": 16,
     "dia-descremadas": 18,
@@ -7,7 +7,7 @@
     "leche-carrefour-enteras": 50,
     "leche-carrefour-descremadas": 50,
     "cafe-dia": 15,
-    "cafe-coto": 91,
+    "cafe-coto": 90,
     "cafe-carrefour": 50,
     "atun-dia": 13,
     "atun-coto": 53,
@@ -22,7 +22,7 @@
     "papeldoble-carrefour-2": 50,
     "dia-stock": 79,
     "carrefour-stock": 265,
-    "promos": 117
+    "promos": 116
   },
   "errors": {}
 }
