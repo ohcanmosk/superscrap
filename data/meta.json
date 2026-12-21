@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-20T20:07:35.292Z",
+  "updated": "2026-12-21T10:53:18.370Z",
   "ok": {
     "dia-enteras": 16,
     "dia-descremadas": 18,
@@ -17,7 +17,7 @@
     "papeldoble-carrefour-2": 50,
     "dia-stock": 79,
     "carrefour-stock": 265,
-    "promos": 112
+    "promos": 110
   },
   "errors": {
     "coto": "HTTP 503",
