@@ -1,30 +1,28 @@
 {
-  "updated": "2026-12-25T17:15:33.991Z",
+  "updated": "2026-12-25T21:20:33.875Z",
   "ok": {
     "dia-enteras": 16,
     "dia-descremadas": 18,
+    "coto": 92,
     "leche-carrefour-enteras": 50,
     "leche-carrefour-descremadas": 50,
     "cafe-dia": 15,
+    "cafe-coto": 92,
     "cafe-carrefour": 50,
     "atun-dia": 13,
+    "atun-coto": 51,
     "atun-carrefour": 15,
     "papelsimple-dia": 17,
+    "papelsimple-coto": 35,
     "papelsimple-carrefour": 50,
     "papelsimple-carrefour-2": 50,
     "papeldoble-dia": 17,
+    "papeldoble-coto": 35,
     "papeldoble-carrefour": 50,
     "papeldoble-carrefour-2": 50,
     "dia-stock": 79,
     "carrefour-stock": 265,
     "promos": 110
   },
-  "errors": {
-    "coto": "HTTP 503",
-    "cafe-coto": "HTTP 503",
-    "atun-coto": "HTTP 503",
-    "papelsimple-coto": "HTTP 503",
-    "papeldoble-coto": "HTTP 503",
-    "promos-coto": "HTTP 503"
-  }
+  "errors": {}
 }
