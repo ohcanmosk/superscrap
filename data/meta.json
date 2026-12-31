@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-31T17:56:16.102Z",
+  "updated": "2026-12-31T21:52:57.437Z",
   "ok": {
     "dia-enteras": 16,
     "dia-descremadas": 18,
@@ -15,7 +15,8 @@
     "papeldoble-dia": 17,
     "papeldoble-carrefour": 50,
     "papeldoble-carrefour-2": 50,
-    "carrefour-stock": 265,
+    "dia-stock": 79,
+    "carrefour-stock": 263,
     "promos": 109
   },
   "errors": {
@@ -24,7 +25,6 @@
     "atun-coto": "fetch failed",
     "papelsimple-coto": "fetch failed",
     "papeldoble-coto": "fetch failed",
-    "dia-stock": "Dia Castelar: HTTP 500",
     "promos-coto": "fetch failed"
   }
 }
